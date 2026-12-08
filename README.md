@@ -1,4 +1,3 @@
-cat > README.md <<'EOF'
 # LazyTriage
 
 lazybot triages new GitHub issues with self-trained ML models: it predicts
