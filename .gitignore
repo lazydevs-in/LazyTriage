@@ -1,0 +1,23 @@
+cat > .gitignore <<'EOF'
+# secrets
+.env
+
+# python
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# node / next.js
+node_modules/
+.next/
+
+# data + trained models (big; datasets have their own licenses)
+data/
+*.csv
+*.parquet
+*.joblib
+
+# mac
+.DS_Store
+EOF
