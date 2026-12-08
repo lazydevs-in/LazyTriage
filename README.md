@@ -5,4 +5,3 @@ type, severity and owning team, flags likely duplicates, and sends unsure
 issues to a human review queue.
 
 Work in progress.
-EOF

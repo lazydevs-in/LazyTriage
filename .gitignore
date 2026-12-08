@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 # secrets
 .env
 
@@ -12,7 +11,7 @@ __pycache__/
 node_modules/
 .next/
 
-# data + trained models (big; datasets have their own licenses)
+# data + trained models
 data/
 *.csv
 *.parquet
