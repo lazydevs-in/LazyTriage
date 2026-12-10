@@ -1,0 +1,10 @@
+{
+  "version": "v1",
+  "embedding_model": "all-MiniLM-L6-v2",
+  "tfidf": "type_v1 vectorizer",
+  "candidates": 50,
+  "w": 0.5,
+  "show_top": 3,
+  "threshold": 0.5,
+  "test_R@5": 0.444
+}
