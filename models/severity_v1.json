@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "classes": [
+    "high",
+    "low",
+    "medium"
+  ],
+  "threshold": 0.74,
+  "test_macro_f1": 0.557,
+  "sklearn": "1.9.1",
+  "trained": "2026-12-10"
+}

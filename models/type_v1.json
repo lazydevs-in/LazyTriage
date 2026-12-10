@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "classes": [
+    "bug",
+    "docs",
+    "feature_request",
+    "question"
+  ],
+  "threshold": 0.62,
+  "test_macro_f1": 0.701,
+  "sklearn": "1.9.1",
+  "trained": "2026-12-10"
+}
