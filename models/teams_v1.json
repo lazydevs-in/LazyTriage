@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "method": "path rules first, then MiniLM vs team descriptions",
+  "embedding_model": "all-MiniLM-L6-v2",
+  "default_min_score": 0.4,
+  "mozilla_eval": {
+    "teams": 10,
+    "descriptions": {
+      "top1": 0.324,
+      "top3": 0.64
+    },
+    "examples_20": {
+      "top1": 0.478,
+      "top3": 0.775
+    }
+  }
+}
