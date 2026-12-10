@@ -1,10 +1,15 @@
 {
   "version": "v1",
   "embedding_model": "all-MiniLM-L6-v2",
-  "tfidf": "type_v1 vectorizer",
+  "tfidf": {
+    "fit_on": "repo issues at run time",
+    "min_df": 2,
+    "max_features": 200000,
+    "sublinear_tf": true
+  },
   "candidates": 50,
   "w": 0.5,
   "show_top": 3,
-  "threshold": 0.5,
-  "test_R@5": 0.444
+  "default_threshold": 0.7,
+  "test_R@5": 0.499
 }
