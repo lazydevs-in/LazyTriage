@@ -17,6 +17,7 @@ data/
 *.parquet
 *.joblib
 
+*.egg-info/
 # mac
 .DS_Store
 EOF
