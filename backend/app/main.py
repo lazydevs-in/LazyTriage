@@ -7,14 +7,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import get_settings
 from app.db import get_engine, init_db
 
+from app.ml import load_models
 
 MODEL_FILES = ("type_v1.joblib", "severity_v1.joblib", "duplicates_v1.json", "teams_v1.json")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    get_settings()  
-    init_db(get_engine())  
+    settings = get_settings()
+    init_db(get_engine())
+    app.state.models = load_models(settings.models_dir)
     yield
 
 

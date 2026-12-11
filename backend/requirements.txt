@@ -6,7 +6,7 @@ pgvector
 scikit-learn==1.9.1
 pandas
 pyarrow
-sentence-transformers
+sentence-transformers=6.3.0
 httpx
 openpyxl
 pytest

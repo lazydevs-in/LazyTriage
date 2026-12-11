@@ -38,6 +38,7 @@ def test_health(monkeypatch):
     from app import main
 
     monkeypatch.setattr(main, "init_db", lambda engine: None)
+    monkeypatch.setattr(main, "load_models", lambda models_dir: None)
     with TestClient(main.app) as client:
         assert client.get("/health").json() == {"status": "ok"}
         
@@ -48,6 +49,7 @@ def ready_app(monkeypatch, tmp_path):
     from app import main
 
     monkeypatch.setattr(main, "init_db", lambda engine: None)
+    monkeypatch.setattr(main, "load_models", lambda models_dir: None)
     return main, tmp_path
 
 
