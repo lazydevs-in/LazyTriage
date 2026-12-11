@@ -40,3 +40,35 @@ def test_health(monkeypatch):
     monkeypatch.setattr(main, "init_db", lambda engine: None)
     with TestClient(main.app) as client:
         assert client.get("/health").json() == {"status": "ok"}
+        
+@pytest.fixture
+def ready_app(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    monkeypatch.setenv("MODELS_DIR", str(tmp_path))
+    from app import main
+
+    monkeypatch.setattr(main, "init_db", lambda engine: None)
+    return main, tmp_path
+
+
+def test_ready_when_db_and_models_ok(ready_app, monkeypatch):
+    main, models_dir = ready_app
+    for name in main.MODEL_FILES:
+        (models_dir / name).write_text("x")
+    monkeypatch.setattr(main, "check_database", lambda: "ok")
+    with TestClient(main.app) as client:
+        r = client.get("/ready")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "database": "ok", "missing_models": []}
+
+
+def test_not_ready_reports_what_is_wrong(ready_app, monkeypatch):
+    main, models_dir = ready_app
+    (models_dir / "type_v1.joblib").write_text("x")
+    monkeypatch.setattr(main, "check_database", lambda: "unreachable")
+    with TestClient(main.app) as client:
+        r = client.get("/ready")
+    body = r.json()
+    assert r.status_code == 503
+    assert body["database"] == "unreachable"
+    assert set(body["missing_models"]) == set(main.MODEL_FILES) - {"type_v1.joblib"}
