@@ -1,4 +1,4 @@
-from clean_text import MAX_CHARS, clean_text
+from shared.clean_text import MAX_CHARS, clean_text
 
 
 def test_handles_none():

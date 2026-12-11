@@ -1,6 +1,6 @@
 import numpy as np
 
-from team_match import match_description, match_path_rules, route
+from shared.team_match import match_description, match_path_rules, route
 
 RULES = [("src/*", "core"), ("src/auth/*", "auth")]
 TEAMS, VECS = ["ui", "api"], np.array([[1.0, 0.0], [0.0, 1.0]])
