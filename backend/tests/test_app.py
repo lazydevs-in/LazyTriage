@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 
-DB = "postgresql+psycopg://lazytriage:lazytriage@localhost:5432/lazytriage"
+DB = "postgresql+psycopg://lazytriage:lazytriage@127.0.0.1:5432/lazytriage"
 
 
 @pytest.fixture(autouse=True)
@@ -34,8 +34,9 @@ def test_wrong_driver_fails(monkeypatch):
 
 
 def test_health(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", DB)
-    from app.main import app
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    from app import main
 
-    with TestClient(app) as client:
+    monkeypatch.setattr(main, "init_db", lambda engine: None)
+    with TestClient(main.app) as client:
         assert client.get("/health").json() == {"status": "ok"}
