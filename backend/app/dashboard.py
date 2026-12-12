@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.auth import require_user
 from app.config import get_settings
 from app.db import get_session
-from app.models import Event, Feedback, Issue
+from app.models import Event, Feedback, Issue, ModelVersion
 from app.pipeline import get_repo_settings, log_event
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
@@ -30,8 +31,19 @@ def _count(session, model, *where):
 def overview(session: DB):
     total = _count(session, Issue)
     waiting = _count(session, Issue, Issue.needs_review.is_(True))
+    latest = (
+        select(Feedback.issue_id, Feedback.corrected)
+        .ext(distinct_on(Feedback.issue_id))
+        .where(Feedback.field == "type")
+        .order_by(Feedback.issue_id, Feedback.id.desc())
+        .subquery()
+    )
+    final_type = func.coalesce(latest.c.corrected, Issue.pred_type)
     by_type = session.execute(
-        select(Issue.pred_type, func.count()).group_by(Issue.pred_type)
+        select(final_type, func.count())
+        .select_from(Issue)
+        .outerjoin(latest, latest.c.issue_id == Issue.id)
+        .group_by(final_type)
     ).all()
     return {
         "issues": total,
@@ -166,3 +178,57 @@ def update_repo(owner: str, name: str, body: SettingsPatch, session: DB, user: U
     out = _settings_out(s)
     session.commit()
     return out
+
+KIND = r"^[a-z_]{1,50}$"
+
+
+@router.get("/models")
+def models_info(request: Request, session: DB):
+    m = request.app.state.models
+    loaded = [
+        {"task": task, "version": clf.version, "threshold": clf.threshold, "classes": list(clf.classes)}
+        for task, clf in (("type", m.type_clf), ("severity", m.severity_clf))
+    ]
+    history = session.scalars(
+        select(ModelVersion).order_by(ModelVersion.task, ModelVersion.created_at.desc())
+    ).all()
+    reviewed = _count(session, Feedback, Feedback.field == "type")
+    agreed = _count(session, Feedback, Feedback.field == "type",
+                    Feedback.predicted == Feedback.corrected)
+    return {
+        "loaded": loaded,
+        "history": [
+            {"task": v.task, "version": v.version, "metrics": v.metrics,
+            "active": v.active, "created_at": v.created_at}
+            for v in history
+        ],
+
+        "type_feedback": {
+            "reviewed": reviewed,
+            "agreed": agreed,
+            "agreement": round(agreed / reviewed, 3) if reviewed else None,
+        },
+    }
+
+
+@router.get("/activity")
+def activity(
+    session: DB,
+    limit: int = Query(50, ge=1, le=200),
+    before_id: int | None = Query(None, ge=1),
+    kind: str | None = Query(None, pattern=KIND),
+):
+    stmt = select(Event).order_by(Event.id.desc()).limit(limit)
+    if before_id is not None:
+        stmt = stmt.where(Event.id < before_id)
+    if kind is not None:
+        stmt = stmt.where(Event.kind == kind)
+    rows = session.scalars(stmt).all()
+    return {
+        "events": [
+            {"id": e.id, "repo": e.repo, "issue_number": e.issue_number,
+            "kind": e.kind, "detail": e.detail, "created_at": e.created_at}
+            for e in rows
+        ],
+        "next_before_id": rows[-1].id if len(rows) == limit else None,
+    }

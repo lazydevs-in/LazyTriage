@@ -10,6 +10,7 @@ from app.auth import require_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import Feedback, Issue
+from app.pipeline import log_event
 
 REPO = "test/dashboard"
 
@@ -23,9 +24,11 @@ def client(session):
 
 @pytest.fixture
 def models(monkeypatch):
-    fake = SimpleNamespace(type_clf=SimpleNamespace(classes=["bug", "feature_request", "question"]))
+    fake = SimpleNamespace(
+        type_clf=SimpleNamespace(version="v1", threshold=0.62, classes=["bug", "feature_request", "question"]),
+        severity_clf=SimpleNamespace(version="v1", threshold=0.74, classes=["high", "low", "medium"]),
+    )
     monkeypatch.setattr(main.app.state, "models", fake, raising=False)
-
 
 @pytest.fixture
 def allowed(monkeypatch):
@@ -61,6 +64,8 @@ def test_requires_login(client):
     assert client.post(f"/api/issues/{REPO}/1/review", json={"type": "bug"}).status_code == 401
     assert client.get("/api/repos").status_code == 401
     assert client.patch(f"/api/repos/{REPO}", json={"dry_run": False}).status_code == 401
+    assert client.get("/api/models").status_code == 401
+    assert client.get("/api/activity").status_code == 401
 
 
 def test_overview_counts(client, session):
@@ -178,3 +183,60 @@ def test_patch_rejects_bad_input(client, allowed, body):
 def test_patch_unknown_repo_is_404(client, allowed):
     login()
     assert client.patch("/api/repos/someone/else", json={"dry_run": False}).status_code == 404
+    
+
+def add_feedback(session, number, predicted, corrected):
+    issue_id = session.scalar(select(Issue.id).where(Issue.repo == REPO, Issue.number == number))
+    session.add(Feedback(issue_id=issue_id, field="type", predicted=predicted,
+                        corrected=corrected, source="label"))
+    session.flush()
+
+
+def test_overview_uses_corrected_type(client, session):
+    login()
+    before = client.get("/api/overview").json()["by_type"]
+    make_issue(session, 1, 0.95, False, type_="bug")
+    add_feedback(session, 1, "bug", "question")
+    after = client.get("/api/overview").json()["by_type"]
+
+    assert after.get("question", 0) - before.get("question", 0) == 1
+    assert after.get("bug", 0) - before.get("bug", 0) == 0
+
+
+def test_models_info(client, session, models):
+    login()
+    before = client.get("/api/models").json()["type_feedback"]
+    make_issue(session, 1, 0.30, False)
+    make_issue(session, 2, 0.30, False)
+    add_feedback(session, 1, "bug", "bug")
+    add_feedback(session, 2, "bug", "question")
+
+    body = client.get("/api/models").json()
+
+    assert [m["task"] for m in body["loaded"]] == ["type", "severity"]
+    assert body["loaded"][0]["threshold"] == 0.62
+    assert body["type_feedback"]["reviewed"] - before["reviewed"] == 2
+    assert body["type_feedback"]["agreed"] - before["agreed"] == 1
+
+
+def test_activity_newest_first_with_cursor(client, session):
+    login()
+    for n in (1, 2, 3):
+        log_event(session, REPO, n, "test_kind", {"n": n})
+    session.flush()
+
+    page1 = client.get("/api/activity?kind=test_kind&limit=2").json()
+    assert [e["issue_number"] for e in page1["events"]] == [3, 2]
+    assert page1["next_before_id"] == page1["events"][-1]["id"]
+
+    page2 = client.get(f"/api/activity?kind=test_kind&limit=2&before_id={page1['next_before_id']}").json()
+    assert [e["issue_number"] for e in page2["events"]] == [1]
+    assert page2["next_before_id"] is None
+
+
+def test_activity_validation(client):
+    login()
+    assert client.get("/api/activity?limit=0").status_code == 422
+    assert client.get("/api/activity?limit=201").status_code == 422
+    assert client.get("/api/activity?kind=DROP TABLE").status_code == 422
+    assert client.get("/api/activity?before_id=0").status_code == 422
