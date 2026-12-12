@@ -1,18 +1,26 @@
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import require_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import Event, Feedback, Issue
-from app.pipeline import log_event
+from app.pipeline import get_repo_settings, log_event
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 DB = Annotated[Session, Depends(get_session)]
 User = Annotated[str, Depends(require_user)]
+
+TEAM_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
+SETTING_FIELDS = ("enabled", "dry_run", "dup_threshold", "team_min_score", "teams", "path_rules")
+Glob = Annotated[str, Field(min_length=1, max_length=200)]
+TeamName = Annotated[str, Field(min_length=1, max_length=50)]
+
 
 def _count(session, model, *where):
     return session.scalar(select(func.count()).select_from(model).where(*where))
@@ -55,13 +63,15 @@ def review_queue(
             "number": i.number,
             "title": i.title,
             "type": i.pred_type,
-            "type_conf": round(i.type_conf, 3),
+            "type_conf": round(i.type_conf, 3) if i.type_conf is not None else None,
             "severity": i.pred_severity,
             "team": i.pred_team,
             "url": f"https://github.com/{i.repo}/issues/{i.number}",
         }
         for i in rows
     ]
+
+
 class ReviewBody(BaseModel):
     type: str = Field(min_length=1, max_length=50)
 
@@ -84,13 +94,9 @@ def review_issue(owner: str, name: str, number: int, body: ReviewBody,
         raise HTTPException(status_code=409, detail="already reviewed")
 
     predicted = issue.pred_type
-
     session.add(Feedback(
-        issue_id=issue.id,
-        field="type",
-        predicted=issue.pred_type,
-        corrected=body.type,
-        source="dashboard",
+        issue_id=issue.id, field="type",
+        predicted=predicted, corrected=body.type, source="dashboard",
     ))
     issue.needs_review = False
     log_event(session, repo, number, "reviewed",
@@ -98,3 +104,65 @@ def review_issue(owner: str, name: str, number: int, body: ReviewBody,
     session.commit()
     return {"repo": repo, "number": number, "type": body.type,
             "changed": body.type != predicted}
+
+
+
+class SettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool | None = None
+    dry_run: bool | None = None
+    dup_threshold: float | None = Field(None, ge=0, le=1)
+    team_min_score: float | None = Field(None, ge=0, le=1)
+    teams: dict[str, str] | None = Field(None, max_length=50)
+    path_rules: list[tuple[Glob, TeamName]] | None = Field(None, max_length=200)
+
+    @field_validator("teams")
+    @classmethod
+    def check_teams(cls, teams):
+        for team, description in (teams or {}).items():
+            if not TEAM_NAME.match(team):
+                raise ValueError(f"bad team name {team!r}: use a-z, 0-9, - or _")
+            if not 1 <= len(description) <= 500:
+                raise ValueError(f"description for {team} must be 1-500 characters")
+        return teams
+
+
+def _allowed_repo(owner, name):
+    repo = f"{owner}/{name}".lower()
+    if repo not in get_settings().allowed_repos:
+        raise HTTPException(status_code=404, detail="repo not allowed")
+    return repo
+
+
+def _settings_out(s):
+    return {"repo": s.repo, **{f: getattr(s, f) for f in SETTING_FIELDS}}
+
+
+@router.get("/repos")
+def list_repos(session: DB):
+    rows = [get_repo_settings(session, r) for r in sorted(get_settings().allowed_repos)]
+    out = [_settings_out(s) for s in rows]
+    session.commit()
+    return out
+
+
+@router.patch("/repos/{owner}/{name}")
+def update_repo(owner: str, name: str, body: SettingsPatch, session: DB, user: User):
+    repo = _allowed_repo(owner, name)
+    changes = body.model_dump(exclude_unset=True)
+    if not changes or None in changes.values():
+        raise HTTPException(status_code=422, detail="send at least one field, none of them null")
+
+    s = get_repo_settings(session, repo)
+    teams = changes.get("teams", s.teams) or {}
+    rules = changes.get("path_rules", s.path_rules) or []
+    unknown = {team for _, team in rules} - set(teams)
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"path rules use unknown teams: {sorted(unknown)}")
+
+    for field, value in changes.items():
+        setattr(s, field, value)
+    log_event(session, repo, None, "settings_changed", {"fields": sorted(changes), "by": user})
+    out = _settings_out(s)
+    session.commit()
+    return out
