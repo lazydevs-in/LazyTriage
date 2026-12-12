@@ -10,6 +10,7 @@ from app.db import get_engine, init_db
 from app.ml import load_models
 from app.webhook import router as webhook_router
 from app.auth import router as auth_router
+from app.dashboard import router as dashboard_router
 
 import logging
 
@@ -29,7 +30,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="LazyTriage", lifespan=lifespan)
 app.include_router(webhook_router)
 app.include_router(auth_router)
-
+app.include_router(dashboard_router)
 
 def check_database():
     try:

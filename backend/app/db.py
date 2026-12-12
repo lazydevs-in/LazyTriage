@@ -4,6 +4,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import get_settings
+from sqlalchemy.orm import Session
+
 
 
 class Base(DeclarativeBase):
@@ -16,8 +18,13 @@ def get_engine():
 
 
 def init_db(engine):
-    from app import models  
+    from app import models
 
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    
+
+def get_session():
+    with Session(get_engine()) as session:
+        yield session
