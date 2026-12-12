@@ -8,7 +8,7 @@ DB = "postgresql+psycopg://lazytriage:lazytriage@127.0.0.1:5432/lazytriage"
 
 @pytest.fixture(autouse=True)
 def fresh_settings(monkeypatch):
-    monkeypatch.delenv("MODELS_DIR", raising=False)
+    monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "test-secret")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

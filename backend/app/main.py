@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.db import get_engine, init_db
 
 from app.ml import load_models
+from app.webhook import router as webhook_router
 
 MODEL_FILES = ("type_v1.joblib", "severity_v1.joblib", "duplicates_v1.json", "teams_v1.json")
 
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="LazyTriage", lifespan=lifespan)
+app.include_router(webhook_router)
 
 
 def check_database():

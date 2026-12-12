@@ -17,6 +17,8 @@ def _required(name):
 class Settings:
     database_url: str
     models_dir: Path
+    webhook_secret: str
+    allowed_repos: frozenset[str]
 
 
 @lru_cache
@@ -24,7 +26,13 @@ def get_settings():
     database_url = _required("DATABASE_URL")
     if not database_url.startswith("postgresql+psycopg://"):
         raise RuntimeError("DATABASE_URL must start with postgresql+psycopg:// (SQLAlchemy + psycopg 3)")
+    webhook_secret = _required("GITHUB_WEBHOOK_SECRET")
+    allowed_repos = frozenset(
+        r.strip().lower() for r in os.environ.get("ALLOWED_REPOS", "").split(",") if r.strip()
+    )
     return Settings(
         database_url=database_url,
         models_dir=Path(os.environ.get("MODELS_DIR") or ROOT / "models"),
+        webhook_secret=webhook_secret,
+        allowed_repos=allowed_repos
     )
