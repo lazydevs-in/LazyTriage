@@ -2,10 +2,15 @@ import hashlib
 import hmac
 import json
 import logging
+from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.db import get_engine
+from app.pipeline import triage_issue
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -18,9 +23,27 @@ def valid_signature(secret: str, body: bytes, signature: str | None) -> bool:
     return hmac.compare_digest(expected, signature)
 
 
-def handle_issue_event(repo: str, action: str, number: int) -> None:
-    # shortcut: only logs; Step 7.2 triages and saves the issue here
-    logger.info("issues event %s #%s action=%s", repo, number, action)
+def handle_issue_event(models, repo: str, action: str, issue: dict) -> None:
+    if action != "opened":
+        return  # shortcut: closed/reopened/edited/labeled are handled in Step 7.4
+    number = issue["number"]
+    try:
+        with Session(get_engine()) as session, session.begin():
+            result = triage_issue(
+                session, models, repo, number,
+                issue.get("title") or "", issue.get("body") or "",
+                datetime.fromisoformat(issue["created_at"]),
+            )
+            if result is not None:
+                logger.info(
+                    "triaged %s#%s type=%s needs_review=%s duplicates=%s",
+                    repo, number, result.triage.type.label, result.issue.needs_review,
+                    [d.number for d in result.duplicates],
+                )
+    except IntegrityError:
+        logger.info("%s#%s was already saved by a parallel delivery", repo, number)
+    except Exception:
+        logger.exception("triage failed for %s#%s", repo, number)
 
 
 @router.post("/webhook")
@@ -51,6 +74,9 @@ async def webhook(
     if repo not in settings.allowed_repos:
         return {"status": "ignored", "reason": "repo not allowed"}
 
-    issue = payload.get("issue") or {}
-    background.add_task(handle_issue_event, repo, str(payload.get("action", "")), issue.get("number"))
+    issue = payload.get("issue")
+    if not isinstance(issue, dict) or not isinstance(issue.get("number"), int):
+        raise HTTPException(status_code=400, detail="invalid issue")
+
+    background.add_task(handle_issue_event, request.app.state.models, repo, str(payload.get("action", "")), issue)
     return {"status": "accepted"}
