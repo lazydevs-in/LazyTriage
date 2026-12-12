@@ -46,7 +46,7 @@ def test_allowed_repo_runs_background_task(client, monkeypatch):
     monkeypatch.setattr(webhook, "handle_issue_event", lambda *args: calls.append(args))
     r = post(client, "issues", issue_event("owner/allowed"))
     assert r.json() == {"status": "accepted"}
-    assert calls == [("M", "owner/allowed", "opened", {"number": 7})]
+    assert calls == [("M", "owner/allowed", "opened", {"number": 7}, None)]
 
 def test_other_repo_is_ignored(client, monkeypatch):
     calls = []
