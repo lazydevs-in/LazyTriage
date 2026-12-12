@@ -10,6 +10,10 @@ from app.db import get_engine, init_db
 from app.ml import load_models
 from app.webhook import router as webhook_router
 
+import logging
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s %(message)s")
+
 MODEL_FILES = ("type_v1.joblib", "severity_v1.joblib", "duplicates_v1.json", "teams_v1.json")
 
 
