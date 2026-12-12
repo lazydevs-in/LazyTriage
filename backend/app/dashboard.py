@@ -1,7 +1,8 @@
 import re
 from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from datetime import datetime, timezone
+from app.report import XLSX, build_report
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -26,18 +27,20 @@ TeamName = Annotated[str, Field(min_length=1, max_length=50)]
 def _count(session, model, *where):
     return session.scalar(select(func.count()).select_from(model).where(*where))
 
-
-@router.get("/overview")
-def overview(session: DB):
-    total = _count(session, Issue)
-    waiting = _count(session, Issue, Issue.needs_review.is_(True))
-    latest = (
+def _latest_type_feedback():
+    return (
         select(Feedback.issue_id, Feedback.corrected)
         .ext(distinct_on(Feedback.issue_id))
         .where(Feedback.field == "type")
         .order_by(Feedback.issue_id, Feedback.id.desc())
         .subquery()
     )
+
+@router.get("/overview")
+def overview(session: DB):
+    total = _count(session, Issue)
+    waiting = _count(session, Issue, Issue.needs_review.is_(True))
+    latest = _latest_type_feedback()
     final_type = func.coalesce(latest.c.corrected, Issue.pred_type)
     by_type = session.execute(
         select(final_type, func.count())
@@ -232,3 +235,33 @@ def activity(
         ],
         "next_before_id": rows[-1].id if len(rows) == limit else None,
     }
+
+MAX_REPORT_ROWS = 50_000
+
+
+@router.get("/report.xlsx")
+def report(request: Request, session: DB):
+    latest = _latest_type_feedback()
+    issues = session.execute(
+        select(Issue.repo, Issue.number, Issue.title, Issue.state, Issue.pred_type,
+            Issue.type_conf, latest.c.corrected, Issue.pred_severity, Issue.pred_team,
+            Issue.team_reason, Issue.needs_review, Issue.created_at)
+        .select_from(Issue)
+        .outerjoin(latest, latest.c.issue_id == Issue.id)
+        .order_by(Issue.repo, Issue.number)
+        .limit(MAX_REPORT_ROWS)
+    ).all()
+    feedback = session.execute(
+        select(Issue.repo, Issue.number, Feedback.field, Feedback.predicted,
+            Feedback.corrected, Feedback.source, Feedback.created_at)
+        .select_from(Feedback)
+        .join(Issue, Issue.id == Feedback.issue_id)
+        .order_by(Feedback.id)
+        .limit(MAX_REPORT_ROWS)
+    ).all()
+    data = build_report(overview(session), models_info(request, session), issues, feedback)
+    filename = f"lazytriage-report-{datetime.now(timezone.utc):%Y%m%d}.xlsx"
+    return Response(data, media_type=XLSX, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+    })

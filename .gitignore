@@ -16,6 +16,7 @@ data/
 *.csv
 *.parquet
 *.joblib
+*.xlsx
 
 *.egg-info/
 # mac

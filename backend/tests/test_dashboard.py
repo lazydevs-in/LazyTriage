@@ -11,6 +11,8 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import Feedback, Issue
 from app.pipeline import log_event
+from io import BytesIO
+from openpyxl import load_workbook
 
 REPO = "test/dashboard"
 
@@ -66,6 +68,7 @@ def test_requires_login(client):
     assert client.patch(f"/api/repos/{REPO}", json={"dry_run": False}).status_code == 401
     assert client.get("/api/models").status_code == 401
     assert client.get("/api/activity").status_code == 401
+    assert client.get("/api/report.xlsx").status_code == 401
 
 
 def test_overview_counts(client, session):
@@ -240,3 +243,17 @@ def test_activity_validation(client):
     assert client.get("/api/activity?limit=201").status_code == 422
     assert client.get("/api/activity?kind=DROP TABLE").status_code == 422
     assert client.get("/api/activity?before_id=0").status_code == 422
+    
+def test_report_download(client, session, models):
+    login()
+    make_issue(session, 1, 0.30, True)
+
+    r = client.get("/api/report.xlsx")
+
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert "attachment" in r.headers["content-disposition"]
+    assert r.headers["cache-control"] == "no-store"
+    wb = load_workbook(BytesIO(r.content))
+    repos = [row[0] for row in wb["Issues"].iter_rows(min_row=2, values_only=True)]
+    assert "test/dashboard" in repos

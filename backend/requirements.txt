@@ -8,6 +8,6 @@ pandas
 pyarrow
 sentence-transformers=6.3.0
 httpx
-openpyxl
+openpyxl==3.1.5
 pytest
 itsdangerous==2.2.0
