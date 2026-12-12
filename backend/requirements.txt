@@ -10,3 +10,4 @@ sentence-transformers=6.3.0
 httpx
 openpyxl
 pytest
+itsdangerous==2.2.0
