@@ -5,14 +5,13 @@ from app.config import get_settings
 
 DB = "postgresql+psycopg://lazytriage:lazytriage@127.0.0.1:5432/lazytriage"
 
-
 @pytest.fixture(autouse=True)
 def fresh_settings(monkeypatch):
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "test-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
-
 
 def test_reads_env(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", DB)
@@ -20,18 +19,15 @@ def test_reads_env(monkeypatch):
     assert settings.database_url == DB
     assert settings.models_dir.name == "models"
 
-
 def test_missing_database_url_fails(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
         get_settings()
 
-
 def test_wrong_driver_fails(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost/db")
     with pytest.raises(RuntimeError, match=r"postgresql\+psycopg"):
         get_settings()
-
 
 def test_health(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
@@ -52,7 +48,6 @@ def ready_app(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "load_models", lambda models_dir: None)
     return main, tmp_path
 
-
 def test_ready_when_db_and_models_ok(ready_app, monkeypatch):
     main, models_dir = ready_app
     for name in main.MODEL_FILES:
@@ -62,7 +57,6 @@ def test_ready_when_db_and_models_ok(ready_app, monkeypatch):
         r = client.get("/ready")
     assert r.status_code == 200
     assert r.json() == {"status": "ok", "database": "ok", "missing_models": []}
-
 
 def test_not_ready_reports_what_is_wrong(ready_app, monkeypatch):
     main, models_dir = ready_app

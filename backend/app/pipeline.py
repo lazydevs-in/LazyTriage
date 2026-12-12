@@ -13,6 +13,7 @@ class TriageResult:
     issue: Issue
     triage: Triage
     duplicates: list[Duplicate]
+    dry_run: bool
 
 
 def get_repo_settings(session, repo):
@@ -62,4 +63,4 @@ def triage_issue(session, models, repo, number, title, body, created_at):
         "needs_review": issue.needs_review,
         "duplicates": [{"number": d.number, "score": float(d.score)} for d in dups],
     })
-    return TriageResult(issue, t, dups)
+    return TriageResult(issue, t, dups, settings.dry_run)

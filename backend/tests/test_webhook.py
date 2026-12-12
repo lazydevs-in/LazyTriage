@@ -14,6 +14,7 @@ SECRET = "test-secret"
 def client(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5434/x")
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     monkeypatch.setenv("ALLOWED_REPOS", "Owner/Allowed")
     monkeypatch.setattr(main.app.state, "models", "M", raising=False)
     get_settings.cache_clear()

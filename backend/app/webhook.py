@@ -10,18 +10,17 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_engine
-from app.pipeline import triage_issue
+from app.actions import apply_actions, plan_actions
+from app.pipeline import log_event, triage_issue
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
 
 def valid_signature(secret: str, body: bytes, signature: str | None) -> bool:
     if not signature or not signature.startswith("sha256="):
         return False
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
-
 
 def handle_issue_event(models, repo: str, action: str, issue: dict) -> None:
     if action != "opened":
@@ -34,17 +33,21 @@ def handle_issue_event(models, repo: str, action: str, issue: dict) -> None:
                 issue.get("title") or "", issue.get("body") or "",
                 datetime.fromisoformat(issue["created_at"]),
             )
-            if result is not None:
-                logger.info(
-                    "triaged %s#%s type=%s needs_review=%s duplicates=%s",
-                    repo, number, result.triage.type.label, result.issue.needs_review,
-                    [d.number for d in result.duplicates],
-                )
+            if result is None:
+                return
+            labels, comment = plan_actions(result)
+            logger.info("triaged %s#%s labels=%s comment=%s dry_run=%s",
+                        repo, number, labels, comment is not None, result.dry_run)
+            if result.dry_run:
+                log_event(session, repo, number, "dry_run", {"labels": labels, "comment": comment})
+                return
     except IntegrityError:
         logger.info("%s#%s was already saved by a parallel delivery", repo, number)
+        return
     except Exception:
         logger.exception("triage failed for %s#%s", repo, number)
-
+        return
+    apply_actions(repo, number, labels, comment)
 
 @router.post("/webhook")
 async def webhook(

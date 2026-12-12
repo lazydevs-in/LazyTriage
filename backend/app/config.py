@@ -19,6 +19,8 @@ class Settings:
     models_dir: Path
     webhook_secret: str
     allowed_repos: frozenset[str]
+    github_token: str
+
 
 
 @lru_cache
@@ -27,6 +29,7 @@ def get_settings():
     if not database_url.startswith("postgresql+psycopg://"):
         raise RuntimeError("DATABASE_URL must start with postgresql+psycopg:// (SQLAlchemy + psycopg 3)")
     webhook_secret = _required("GITHUB_WEBHOOK_SECRET")
+    github_token = _required("GITHUB_TOKEN")
     allowed_repos = frozenset(
         r.strip().lower() for r in os.environ.get("ALLOWED_REPOS", "").split(",") if r.strip()
     )
@@ -34,5 +37,6 @@ def get_settings():
         database_url=database_url,
         models_dir=Path(os.environ.get("MODELS_DIR") or ROOT / "models"),
         webhook_secret=webhook_secret,
-        allowed_repos=allowed_repos
+        allowed_repos=allowed_repos,
+        github_token=github_token,
     )
