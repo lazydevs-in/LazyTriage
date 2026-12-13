@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from app import main, webhook
 from app.config import get_settings
+import threading
+import time
 
 SECRET = "test-secret"
 
@@ -54,3 +56,46 @@ def test_other_repo_is_ignored(client, monkeypatch):
     r = post(client, "issues", issue_event("someone/else"))
     assert r.json() == {"status": "ignored", "reason": "repo not allowed"}
     assert calls == []
+
+def fake_steps(monkeypatch, saved):
+    calls = []
+    monkeypatch.setattr(webhook, "issue_saved", lambda repo, number: saved)
+    monkeypatch.setattr(webhook, "triage_new_issue", lambda m, repo, issue: calls.append("triage"))
+    monkeypatch.setattr(webhook, "update_issue", lambda m, repo, action, issue, label: calls.append(action))
+    return calls
+
+@pytest.mark.parametrize("action,saved,expected", [
+    ("opened", False, ["triage"]),
+    ("labeled", True, ["labeled"]),
+    ("labeled", False, ["triage", "labeled"]),
+    ("closed", False, ["triage", "closed"]),
+    ("assigned", False, []),
+])
+def test_event_routing(monkeypatch, action, saved, expected):
+    calls = fake_steps(monkeypatch, saved)
+    webhook.handle_issue_event("M", "o/r", action, {"number": 7}, None)
+    assert calls == expected
+
+def test_lifecycle_waits_for_running_triage(monkeypatch):
+    saved = threading.Event()
+    started = threading.Event()
+    calls = []
+
+    def slow_triage(models, repo, issue):
+        started.set()
+        time.sleep(0.2)
+        calls.append("triage")
+        saved.set()
+
+    monkeypatch.setattr(webhook, "issue_saved", lambda repo, number: saved.is_set())
+    monkeypatch.setattr(webhook, "triage_new_issue", slow_triage)
+    monkeypatch.setattr(webhook, "update_issue", lambda m, repo, action, issue, label: calls.append(action))
+
+    opened = threading.Thread(
+        target=webhook.handle_issue_event, args=("M", "o/r", "opened", {"number": 7}, None)
+    )
+    opened.start()
+    assert started.wait(timeout=2)
+    webhook.handle_issue_event("M", "o/r", "labeled", {"number": 7}, "lazybot:question")
+    opened.join(timeout=2)
+    assert calls == ["triage", "labeled"]

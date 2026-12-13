@@ -2,9 +2,11 @@ import hashlib
 import hmac
 import json
 import logging
+import threading
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,17 +14,29 @@ from app.actions import apply_actions, plan_actions
 from app.config import get_settings
 from app.db import get_engine
 from app.lifecycle import apply_lifecycle
+from app.models import Issue
 from app.pipeline import log_event, triage_issue
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 LIFECYCLE = {"closed", "reopened", "edited", "labeled"}
 
+_LOCKS = [threading.Lock() for _ in range(64)]
+
 def valid_signature(secret: str, body: bytes, signature: str | None) -> bool:
     if not signature or not signature.startswith("sha256="):
         return False
     expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
+
+def _issue_lock(repo: str, number: int) -> threading.Lock:
+    return _LOCKS[hash((repo, number)) % len(_LOCKS)]
+
+def issue_saved(repo: str, number: int) -> bool: 
+    with Session(get_engine()) as session:
+        return session.scalar(
+            select(Issue.id).where(Issue.repo == repo, Issue.number == number)
+        ) is not None
 
 def triage_new_issue(models, repo: str, issue: dict) -> None:
     number = issue["number"]
@@ -59,10 +73,13 @@ def update_issue(models, repo: str, action: str, issue: dict, label: str | None)
         logger.exception("lifecycle update failed for %s#%s", repo, number)
 
 def handle_issue_event(models, repo: str, action: str, issue: dict, label: str | None) -> None:
-    if action == "opened":
-        triage_new_issue(models, repo, issue)
-    elif action in LIFECYCLE:
-        update_issue(models, repo, action, issue, label)
+    if action != "opened" and action not in LIFECYCLE:
+        return
+    with _issue_lock(repo, issue["number"]):
+        if action == "opened" or not issue_saved(repo, issue["number"]):
+            triage_new_issue(models, repo, issue)
+        if action in LIFECYCLE:
+            update_issue(models, repo, action, issue, label)
 
 @router.post("/webhook")
 async def webhook(
