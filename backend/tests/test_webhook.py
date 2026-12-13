@@ -99,3 +99,22 @@ def test_lifecycle_waits_for_running_triage(monkeypatch):
     webhook.handle_issue_event("M", "o/r", "labeled", {"number": 7}, "lazybot:question")
     opened.join(timeout=2)
     assert calls == ["triage", "labeled"]
+
+def post_raw(client, event, body):
+    sig = "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    headers = {"X-GitHub-Event": event, "X-Hub-Signature-256": sig, "Content-Type": "application/json"}
+    return client.post("/webhook", content=body, headers=headers)
+
+@pytest.mark.parametrize("event,body,expected", [
+    ("push", b'{"ref": "main"}', (200, {"status": "ignored", "reason": "event"})),
+    ("issues", b"{not json", (400, {"detail": "invalid json"})),
+    ("issues", b'["a list"]', (400, {"detail": "invalid payload"})),
+    ("issues", b'{"repository": {"full_name": "owner/allowed"}, "issue": {"number": "7"}}',
+     (400, {"detail": "invalid issue"})),
+])
+def test_other_events_and_bad_payloads(client, monkeypatch, event, body, expected):
+    calls = []
+    monkeypatch.setattr(webhook, "handle_issue_event", lambda *args: calls.append(args))
+    r = post_raw(client, event, body)
+    assert (r.status_code, r.json()) == expected
+    assert calls == []

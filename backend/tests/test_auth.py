@@ -52,3 +52,17 @@ def test_lockout_after_five_failures(client):
     for _ in range(5):
         assert login(client, password="wrong-password").status_code == 401
     assert login(client).status_code == 429  
+
+def test_expired_cookie_is_rejected(client, monkeypatch):
+    login(client)
+    monkeypatch.setattr(auth, "MAX_AGE", -1)
+    assert client.get("/api/me").status_code == 401
+
+def test_signed_cookie_for_another_user_is_rejected(client):
+    client.cookies.set(auth.COOKIE, auth._serializer().dumps({"user": "mallory"}))
+    assert client.get("/api/me").status_code == 401
+
+def test_lockout_window_expires(client):
+    auth._fails["203.0.113.5"].extend([0.0] * auth.MAX_FAILS)
+    assert auth._too_many_failures("203.0.113.5", 10.0)
+    assert not auth._too_many_failures("203.0.113.5", auth.WINDOW + 1.0)
