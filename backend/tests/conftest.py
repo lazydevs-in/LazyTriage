@@ -33,6 +33,8 @@ def session():
     try:
         init_db(engine)
     except OperationalError:
+        if os.environ.get("REQUIRE_DB"):
+            raise
         pytest.skip("Postgres not reachable: run docker compose up -d")
     with engine.connect() as conn:
         outer = conn.begin()
