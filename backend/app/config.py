@@ -1,9 +1,11 @@
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SHEET_ID = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 
 
 def _required(name):
@@ -11,6 +13,17 @@ def _required(name):
     if not value:
         raise RuntimeError(f"Missing required environment variable {name} (copy backend/.env.example to backend/.env)")
     return value
+
+
+def _sheet_settings():
+    key_file = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "").strip()
+    sheet_id = os.environ.get("GOOGLE_SHEET_ID", "").strip()
+    if not (key_file and sheet_id):
+        return None, None
+    if not SHEET_ID.match(sheet_id):
+        raise RuntimeError("GOOGLE_SHEET_ID must be the id between /d/ and /edit in the sheet URL")
+    path = Path(key_file).expanduser()
+    return (path if path.is_absolute() else ROOT / "backend" / path), sheet_id
 
 
 @dataclass(frozen=True)
@@ -24,7 +37,8 @@ class Settings:
     admin_password_hash: str
     session_secret: str
     cookie_secure: bool
-
+    sheet_key_file: Path | None
+    sheet_id: str | None
 
 
 @lru_cache
@@ -43,6 +57,7 @@ def get_settings():
     allowed_repos = frozenset(
         r.strip().lower() for r in os.environ.get("ALLOWED_REPOS", "").split(",") if r.strip()
     )
+    sheet_key_file, sheet_id = _sheet_settings()
     return Settings(
         database_url=database_url,
         models_dir=Path(os.environ.get("MODELS_DIR") or ROOT / "models"),
@@ -53,4 +68,6 @@ def get_settings():
         admin_password_hash=admin_password_hash,
         session_secret=session_secret,
         cookie_secure=cookie_secure,
+        sheet_key_file=sheet_key_file,
+        sheet_id=sheet_id,
     )

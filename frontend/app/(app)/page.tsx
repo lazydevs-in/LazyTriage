@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -17,6 +18,12 @@ type Overview = {
     github_errors: number;
 };
 
+type SheetSyncResult = {
+    rows: Record<string, number>;
+    synced_at: string;
+    sheet_url: string;
+};
+
 function Tile({ label, value, tone = "text-figure" }: { label: string; value: string; tone?: string }) {
     return (
         <div className={`${CARD} flex flex-col gap-gutter-xs`}>
@@ -31,6 +38,10 @@ export default function OverviewPage() {
     const [recent, setRecent] = useState<ActivityPage | null>(null);
     const [error, setError] = useState<string | null>(null);
 
+    const [syncing, setSyncing] = useState(false);
+    const [syncResult, setSyncResult] = useState<SheetSyncResult | null>(null);
+    const [syncError, setSyncError] = useState<string | null>(null);
+
     useEffect(() => {
         Promise.all([api<Overview>("/api/overview"), api<ActivityPage>("/api/activity?limit=5")])
             .then(([overview, activity]) => {
@@ -40,6 +51,31 @@ export default function OverviewPage() {
             .catch((err: Error) => setError(err.message));
     }, []);
 
+    async function handleSheetSync() {
+        setSyncing(true);
+        setSyncError(null);
+        setSyncResult(null);
+
+        try {
+            const response = await fetch("/api/sheet-sync", {
+                method: "POST",
+                credentials: "include",
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.detail || "Google Sheets sync failed");
+            }
+
+            setSyncResult(result);
+        } catch (err) {
+            setSyncError(err instanceof Error ? err.message : "Google Sheets sync failed");
+        } finally {
+            setSyncing(false);
+        }
+    }
+
     const types = Object.entries(data?.by_type ?? {}).sort((a, b) => b[1] - a[1]);
     const total = types.reduce((sum, [, n]) => sum + n, 0) || 1;
 
@@ -47,15 +83,54 @@ export default function OverviewPage() {
         <>
             <div className="flex flex-wrap items-center justify-between gap-gutter-md">
                 <PageTitle>Overview</PageTitle>
-                <a href="/api/report.xlsx" download className={`${BUTTON_BASE} ${BUTTON.secondary}`}>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-accent">
-                        <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    Download Excel report
-                </a>
+
+                <div className="flex flex-wrap gap-3">
+                    <button
+                        type="button"
+                        onClick={handleSheetSync}
+                        disabled={syncing}
+                        className={`${BUTTON_BASE} ${BUTTON.secondary} disabled:cursor-not-allowed disabled:opacity-50`}
+                    >
+                        {syncing ? "Syncing..." : "Sync to Google Sheet"}
+                    </button>
+
+                    <a href="/api/report.xlsx" download className={`${BUTTON_BASE} ${BUTTON.secondary}`}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-accent">
+                            <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                        Download Excel report
+                    </a>
+                </div>
             </div>
 
             {error && <Alert>{error}</Alert>}
+            {syncError && <Alert>{syncError}</Alert>}
+
+            {syncResult && (
+                <div className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
+                    <div>
+                        <p className="font-semibold text-green-700">
+                            Google Sheets synced successfully!
+                        </p>
+                        <p className="text-body-sm text-muted">
+                            Last synced: {new Date(syncResult.synced_at).toLocaleString()}
+                        </p>
+                        <p className="text-body-sm text-muted">
+                            Summary: {syncResult.rows.Summary ?? 0} | Issues: {syncResult.rows.Issues ?? 0} | Feedback: {syncResult.rows.Feedback ?? 0}
+                        </p>
+                    </div>
+
+                    <a
+                        href={syncResult.sheet_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent hover:underline"
+                    >
+                        Open Google Sheet →
+                    </a>
+                </div>
+            )}
+
             {!data && !error && <Loading label="Loading overview" />}
 
             {data && (

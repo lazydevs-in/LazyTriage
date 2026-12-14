@@ -1,5 +1,6 @@
 # secrets
 .env
+backend/secrets/
 
 # python
 .venv/
@@ -21,4 +22,3 @@ data/
 *.egg-info/
 # mac
 .DS_Store
-EOF

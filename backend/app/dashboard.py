@@ -1,18 +1,19 @@
 import re
 from typing import Annotated
 from datetime import datetime, timezone
-from app.report import XLSX, build_report
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import distinct_on
 
+from app import sheet
 from app.auth import require_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import Event, Feedback, Issue, ModelVersion
 from app.pipeline import get_repo_settings, log_event
+from app.report import XLSX, build_report, report_tables
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 DB = Annotated[Session, Depends(get_session)]
@@ -239,8 +240,7 @@ def activity(
 MAX_REPORT_ROWS = 50_000
 
 
-@router.get("/report.xlsx")
-def report(request: Request, session: DB):
+def _report_inputs(request, session):
     latest = _latest_type_feedback()
     issues = session.execute(
         select(Issue.repo, Issue.number, Issue.title, Issue.state, Issue.pred_type,
@@ -259,9 +259,32 @@ def report(request: Request, session: DB):
         .order_by(Feedback.id)
         .limit(MAX_REPORT_ROWS)
     ).all()
-    data = build_report(overview(session), models_info(request, session), issues, feedback)
+    return overview(session), models_info(request, session), issues, feedback
+
+
+@router.get("/report.xlsx")
+def report(request: Request, session: DB):
+    data = build_report(*_report_inputs(request, session))
     filename = f"lazytriage-report-{datetime.now(timezone.utc):%Y%m%d}.xlsx"
     return Response(data, media_type=XLSX, headers={
         "Content-Disposition": f'attachment; filename="{filename}"',
         "Cache-Control": "no-store",
     })
+
+
+@router.post("/sheet-sync")
+def sheet_sync(request: Request, session: DB):
+    settings = get_settings()
+    if not (settings.sheet_key_file and settings.sheet_id):
+        raise HTTPException(status_code=503, detail="Google Sheet sync is not configured")
+    tables = report_tables(*_report_inputs(request, session))
+
+    try:
+        rows = sheet.sync(settings.sheet_key_file, settings.sheet_id, tables)
+    except sheet.SheetError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    return {
+        "rows": rows,
+        "synced_at": datetime.now(timezone.utc),
+        "sheet_url": f"https://docs.google.com/spreadsheets/d/{settings.sheet_id}",
+    }

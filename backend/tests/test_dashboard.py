@@ -5,12 +5,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import main
+from app import dashboard, main
 from app.auth import require_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import Feedback, Issue
 from app.pipeline import log_event
+from app.sheet import SheetError
 from io import BytesIO
 from openpyxl import load_workbook
 
@@ -69,6 +70,7 @@ def test_requires_login(client):
     assert client.get("/api/models").status_code == 401
     assert client.get("/api/activity").status_code == 401
     assert client.get("/api/report.xlsx").status_code == 401
+    assert client.post("/api/sheet-sync").status_code == 401
 
 
 def test_overview_counts(client, session):
@@ -257,3 +259,55 @@ def test_report_download(client, session, models):
     wb = load_workbook(BytesIO(r.content))
     repos = [row[0] for row in wb["Issues"].iter_rows(min_row=2, values_only=True)]
     assert "test/dashboard" in repos
+
+
+@pytest.fixture
+def sheet_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", str(tmp_path / "key.json"))
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "a" * 44)
+    get_settings.cache_clear()
+
+
+def test_sheet_sync_not_configured(client, monkeypatch):
+    login()
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
+    monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_FILE", raising=False)
+    monkeypatch.delenv("GOOGLE_SHEET_ID", raising=False)
+    get_settings.cache_clear()
+
+    r = client.post("/api/sheet-sync")
+
+    assert r.status_code == 503
+    assert client.get("/api/sheet-sync").status_code == 405
+
+
+def test_sheet_sync_pushes_report(client, session, models, sheet_env, monkeypatch):
+    login()
+    make_issue(session, 1, 0.30, True)
+    sent = {}
+
+    def fake_sync(key_file, sheet_id, tables):
+        sent.update(tables)
+        return {title: len(rows) for title, (_, rows) in tables.items()}
+
+    monkeypatch.setattr(dashboard.sheet, "sync", fake_sync)
+    r = client.post("/api/sheet-sync")
+
+    assert r.status_code == 200
+    assert list(sent) == ["Summary", "Issues", "Feedback"]
+    assert REPO in [row[0] for row in sent["Issues"][1]]
+    assert r.json()["sheet_url"].endswith("a" * 44)
+
+
+def test_sheet_sync_error_is_passed_on(client, session, models, sheet_env, monkeypatch):
+    login()
+
+    def failing_sync(key_file, sheet_id, tables):
+        raise SheetError(502, "Google Sheet sync failed (APIError 403)")
+
+    monkeypatch.setattr(dashboard.sheet, "sync", failing_sync)
+    r = client.post("/api/sheet-sync")
+
+    assert r.status_code == 502
+    assert r.json() == {"detail": "Google Sheet sync failed (APIError 403)"}
