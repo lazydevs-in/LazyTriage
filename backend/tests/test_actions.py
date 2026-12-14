@@ -40,6 +40,20 @@ def test_add_labels_sends_token_and_labels():
         "body": {"labels": ["lazybot:bug"]},
     }
 
+def test_set_issue_type_sends_name():
+    seen = {}
+    def handler(request):
+        seen.update(method=request.method, url=str(request.url), body=json.loads(request.content))
+        return httpx.Response(200, json={})
+
+    with github.make_client("tok", transport=httpx.MockTransport(handler)) as gh:
+        github.set_issue_type(gh, "o/r", 5, "Bug")
+    assert seen == {
+        "method": "PATCH",
+        "url": "https://api.github.com/repos/o/r/issues/5",
+        "body": {"type": "Bug"},
+    }
+
 def test_github_error_raises():
     transport = httpx.MockTransport(lambda request: httpx.Response(403))
     with github.make_client("tok", transport=transport) as gh, pytest.raises(httpx.HTTPStatusError):
