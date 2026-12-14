@@ -33,10 +33,8 @@ class Settings:
     webhook_secret: str
     allowed_repos: frozenset[str]
     github_token: str
-    admin_username: str
-    admin_password_hash: str
-    session_secret: str
-    cookie_secure: bool
+    neon_auth_base_url: str
+    allowed_emails: frozenset[str]
     sheet_key_file: Path | None
     sheet_id: str | None
 
@@ -48,12 +46,14 @@ def get_settings():
         raise RuntimeError("DATABASE_URL must start with postgresql+psycopg:// (SQLAlchemy + psycopg 3)")
     webhook_secret = _required("GITHUB_WEBHOOK_SECRET")
     github_token = _required("GITHUB_TOKEN")
-    admin_username = _required("ADMIN_USERNAME")
-    admin_password_hash = _required("ADMIN_PASSWORD_HASH")
-    session_secret = _required("SESSION_SECRET")
-    if len(session_secret) < 32:
-        raise RuntimeError("SESSION_SECRET must be at least 32 characters")
-    cookie_secure = os.environ.get("COOKIE_SECURE", "false").strip().lower() == "true"
+    neon_auth_base_url = _required("NEON_AUTH_BASE_URL").rstrip("/")
+    if not neon_auth_base_url.startswith("https://"):
+        raise RuntimeError("NEON_AUTH_BASE_URL must be the https URL from the Neon console")
+    allowed_emails = frozenset(
+        e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()
+    )
+    if not allowed_emails:
+        raise RuntimeError("ALLOWED_EMAILS must list at least one email address")
     allowed_repos = frozenset(
         r.strip().lower() for r in os.environ.get("ALLOWED_REPOS", "").split(",") if r.strip()
     )
@@ -64,10 +64,8 @@ def get_settings():
         webhook_secret=webhook_secret,
         allowed_repos=allowed_repos,
         github_token=github_token,
-        admin_username=admin_username,
-        admin_password_hash=admin_password_hash,
-        session_secret=session_secret,
-        cookie_secure=cookie_secure,
+        neon_auth_base_url=neon_auth_base_url,
+        allowed_emails=allowed_emails,
         sheet_key_file=sheet_key_file,
         sheet_id=sheet_id,
     )
