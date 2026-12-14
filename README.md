@@ -219,3 +219,10 @@ data/                 training corpora used to build the v1 models; the API does
 docker-compose.yml    pgvector Postgres for tests, plus an optional API image
 Dockerfile            API image; local dev uses uvicorn instead
 ```
+
+## Future scope
+
+- An email owns the repositories that email registers.
+- Each repo keeps its own GitHub token and webhook secret.
+- The dashboard and the report show only that email's repos.
+- Organizations are not part of this yet.
