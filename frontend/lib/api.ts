@@ -23,7 +23,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
     const isJson = res.headers.get("content-type")?.includes("application/json");
     const body = isJson ? await res.json() : null;
-    if (res.status === 401 && path !== "/api/login") {
+    if (res.status === 401) {
         window.location.assign("/login");
     }
     if (!res.ok) throw new ApiError(res.status, detailOf(body, res.status));

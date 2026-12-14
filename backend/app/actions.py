@@ -10,6 +10,11 @@ from app.pipeline import log_event
 
 logger = logging.getLogger(__name__)
 NEEDS_TRIAGE = "lazybot:needs-triage"
+# names from the org's issue types; docs and question have no matching type
+GITHUB_ISSUE_TYPE = {
+    "lazybot:bug": "Bug",
+    "lazybot:feature-request": "Feature",
+}
 
 def plan_actions(result):
     t = result.triage
@@ -46,6 +51,10 @@ def apply_actions(repo, number, labels, comment):
         with github.make_client(get_settings().github_token) as gh:
             if labels:
                 github.add_labels(gh, repo, number, labels)
+                issue_type = next((GITHUB_ISSUE_TYPE[label] for label in labels if label in GITHUB_ISSUE_TYPE), None)
+                if issue_type:
+                    github.set_issue_type(gh, repo, number, issue_type)
+                    detail["issue_type"] = issue_type
             if comment:
                 github.post_comment(gh, repo, number, comment)
                 detail["commented"] = True
