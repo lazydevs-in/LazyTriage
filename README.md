@@ -223,4 +223,6 @@ Dockerfile            API image; local dev uses uvicorn instead
 
 ## Install flow
 
-Sign in with GitHub. That sign-in replaces any session already in the browser. GitHub returns to `/install` with a session verifier, and `frontend/proxy.ts` exchanges it for the GitHub session cookie before the page asks who is signed in. The next page is one box: a dropdown of repositories you admin, and Confirm. Confirm opens GitHub’s install screen for that repository. GitHub sends the installation webhook, which writes `installs`, and redirects the browser to `/setup`, which stores your email on those rows and triages up to 30 issues already on the repo. New issues still arrive on the webhook. Labels, issue type, and comments use that installation's token. Dry run still skips those writes. A sheet link on the repository page is optional and is not part of connecting. Organizations are not part of this.
+- An email owns the repositories that email registers.
+- Each repo keeps its own GitHub token and webhook secret.
+- The dashboard and the report show only that email's repos.
