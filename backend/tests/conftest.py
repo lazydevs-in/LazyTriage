@@ -14,9 +14,9 @@ URL = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://lazytriage:lazyt
 @pytest.fixture(autouse=True)
 def test_env(monkeypatch):
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "test-secret")
-    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setenv("GITHUB_APP_ID", "12345")
+    monkeypatch.setenv("GITHUB_APP_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\nunused\n-----END PRIVATE KEY-----")
     monkeypatch.setenv("NEON_AUTH_BASE_URL", "https://auth.example.test/neondb/auth")
-    monkeypatch.setenv("ALLOWED_EMAILS", "admin@example.com")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
