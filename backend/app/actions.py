@@ -3,9 +3,10 @@ import logging
 import httpx
 from sqlalchemy.orm import Session
 
-from app import github
+from app import github, sheet
 from app.config import get_settings
 from app.db import get_engine
+from app.installs import installation_id_for
 from app.pipeline import log_event
 
 logger = logging.getLogger(__name__)
@@ -43,12 +44,26 @@ def plan_actions(result):
     )
     return labels, comment
 
-def apply_actions(repo, number, labels, comment):
+def note_sheet(repo, number, title, pred_type):
+    try:
+        sheet.record_issue(repo, number, title, pred_type)
+    except Exception:
+        logger.warning("sheet append failed for %s#%s", repo, number)
+
+def apply_actions(repo, number, labels, comment, title="", pred_type=""):
     detail = {"labels": labels, "commented": False}
     kind = "applied"
     try:
-        # shortcut: one HTTP client per event; share one from lifespan if traffic grows
-        with github.make_client(get_settings().github_token) as gh:
+        settings = get_settings()
+        installation_id = installation_id_for(repo)
+        if installation_id is None:
+            raise RuntimeError("no installation for this repo")
+        token = github.installation_token(
+            settings.github_app_id,
+            settings.github_app_private_key,
+            str(installation_id),
+        )
+        with github.make_client(token) as gh:
             if labels:
                 github.add_labels(gh, repo, number, labels)
                 issue_type = next((GITHUB_ISSUE_TYPE[label] for label in labels if label in GITHUB_ISSUE_TYPE), None)
@@ -58,7 +73,7 @@ def apply_actions(repo, number, labels, comment):
             if comment:
                 github.post_comment(gh, repo, number, comment)
                 detail["commented"] = True
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, RuntimeError) as e:
         kind = "github_error"
         detail["error"] = type(e).__name__
         if isinstance(e, httpx.HTTPStatusError):
@@ -66,3 +81,4 @@ def apply_actions(repo, number, labels, comment):
         logger.warning("github write failed for %s#%s: %s", repo, number, detail)
     with Session(get_engine()) as session, session.begin():
         log_event(session, repo, number, kind, detail)
+    note_sheet(repo, number, title, pred_type)

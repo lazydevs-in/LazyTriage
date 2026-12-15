@@ -23,6 +23,9 @@ def init_db(engine):
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE repo_settings ADD COLUMN IF NOT EXISTS sheet_url TEXT"))
+        conn.execute(text("ALTER TABLE repo_settings ADD COLUMN IF NOT EXISTS sheet_error TEXT"))
     
 
 def get_session():
