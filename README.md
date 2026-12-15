@@ -225,4 +225,3 @@ Dockerfile            API image; local dev uses uvicorn instead
 - An email owns the repositories that email registers.
 - Each repo keeps its own GitHub token and webhook secret.
 - The dashboard and the report show only that email's repos.
-- Organizations are not part of this yet.
