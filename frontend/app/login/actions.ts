@@ -3,11 +3,12 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 
-export async function signIn(_prev: { error: string } | null, formData: FormData) {
-    const { error } = await auth.signIn.email({
-        email: String(formData.get("email") ?? ""),
-        password: String(formData.get("password") ?? ""),
+export async function signInWithGitHub(_prev: { error: string } | null, _formData: FormData) {
+    const { data, error } = await auth.signIn.social({
+        provider: "github",
+        callbackURL: "/install",
+        scopes: ["read:user", "user:email", "repo"],
     });
-    if (error) return { error: "Invalid email or password" };
-    redirect("/");
+    if (error || !data?.url) return { error: "Could not start GitHub sign-in" };
+    redirect(data.url);
 }

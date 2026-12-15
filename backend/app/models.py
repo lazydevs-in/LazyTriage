@@ -55,6 +55,19 @@ class RepoSettings(Base):
     team_min_score: Mapped[float] = mapped_column(default=0.40)  # teams_v1.json default_min_score
     teams: Mapped[dict] = mapped_column(JSONB, default=dict)  # {"ui": "buttons, layout, css ..."}
     path_rules: Mapped[list] = mapped_column(JSONB, default=list)  # [["src/ui/*", "ui"], ...] in CODEOWNERS order
+    sheet_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sheet_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Install(Base):
+    __tablename__ = "installs"
+    __table_args__ = (UniqueConstraint("installation_id", "repo"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    installation_id: Mapped[int]
+    account_login: Mapped[str] = mapped_column(String(100))
+    repo: Mapped[str] = mapped_column(String(200))  # "owner/name"
+    email: Mapped[str | None] = mapped_column(String(320))  # Neon session email, set when they return from GitHub
 
 
 class Event(Base):

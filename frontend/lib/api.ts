@@ -24,6 +24,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const isJson = res.headers.get("content-type")?.includes("application/json");
     const body = isJson ? await res.json() : null;
     if (res.status === 401) {
+        await fetch("/api/auth/sign-out", { method: "POST" });
         window.location.assign("/login");
     }
     if (!res.ok) throw new ApiError(res.status, detailOf(body, res.status));

@@ -13,6 +13,7 @@ const NAV = [
     { href: "/repos", label: "Repositories", short: "Repos" },
     { href: "/models", label: "Models", short: "Models" },
     { href: "/activity", label: "Activity", short: "Activity" },
+    { href: "/install", label: "Connect", short: "Connect" },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -173,7 +174,7 @@ export default function AppLayout({
                 aria-label="Main"
                 className="fixed inset-x-0 bottom-0 z-10 bg-okre-dark-brown md:hidden"
             >
-                <ul className="grid h-16 grid-cols-5">
+                <ul className="grid h-16 grid-cols-6">
                     {NAV.map((item) => {
                         const active = isActive(pathname, item.href);
 

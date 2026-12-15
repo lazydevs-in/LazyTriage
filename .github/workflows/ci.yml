@@ -18,7 +18,9 @@ jobs:
     timeout-minutes: 20
     services:
       db:
-        image: pgvector/pgvector:pg16
+        # GitHub-hosted runners get 403 from auth.docker.io for this image.
+        # mirror.gcr.io is the public Docker Hub pull-through cache.
+        image: mirror.gcr.io/pgvector/pgvector:pg16
         env:
           POSTGRES_USER: lazytriage
           POSTGRES_PASSWORD: lazytriage

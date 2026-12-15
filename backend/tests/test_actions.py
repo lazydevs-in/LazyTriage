@@ -54,6 +54,56 @@ def test_set_issue_type_sends_name():
         "body": {"type": "Bug"},
     }
 
+def test_sheet_failure_does_not_undo_github_write(monkeypatch):
+    from app import actions
+    from app.sheet import SheetError
+
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        def post(self, path, json=None):
+            calls.append(path)
+            return Response()
+
+        def patch(self, path, json=None):
+            calls.append(path)
+            return Response()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    class FakeSession:
+        def add(self, row):
+            return None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def begin(self):
+            return self
+
+    monkeypatch.setattr(actions, "Session", lambda engine: FakeSession())
+    monkeypatch.setattr(actions, "get_engine", lambda: None)
+    monkeypatch.setattr(actions, "get_settings", lambda: type("S", (), {"github_app_id": "1", "github_app_private_key": "unused"})())
+    monkeypatch.setattr(actions, "installation_id_for", lambda repo: 9)
+    monkeypatch.setattr(github, "installation_token", lambda *args, **kwargs: "tok")
+    monkeypatch.setattr(github, "make_client", lambda token, transport=None: Client())
+    monkeypatch.setattr("app.sheet.record_issue", lambda *args, **kwargs: (_ for _ in ()).throw(SheetError(502, "Google Sheet sync failed (APIError)")))
+
+    actions.apply_actions("o/r", 1, ["lazybot:bug"], "hello", "title", "bug")
+    assert "/repos/o/r/issues/1/labels" in calls
+    assert "/repos/o/r/issues/1" in calls
+
 def test_github_error_raises():
     transport = httpx.MockTransport(lambda request: httpx.Response(403))
     with github.make_client("tok", transport=transport) as gh, pytest.raises(httpx.HTTPStatusError):
