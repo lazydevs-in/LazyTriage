@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { CHIP } from "@/components/issue-type";
 import { Alert, Button, CARD, INPUT, Loading, PageTitle } from "@/components/ui";
@@ -13,9 +14,11 @@ type RepoSettings = {
     team_min_score: number;
     teams: Record<string, string>;
     path_rules: [string, string][];
+    sheet_url: string;
+    sheet_error: string | null;
 };
 
-type Draft = Omit<RepoSettings, "repo" | "teams"> & { teams: { name: string; description: string }[] };
+type Draft = Omit<RepoSettings, "repo" | "teams" | "sheet_error"> & { teams: { name: string; description: string }[] };
 type Patch = Partial<Omit<RepoSettings, "repo">>;
 
 const TEAM_NAME = /^[a-z0-9][a-z0-9_-]{0,49}$/;
@@ -28,6 +31,7 @@ function toDraft(s: RepoSettings): Draft {
         team_min_score: s.team_min_score,
         teams: Object.entries(s.teams).map(([name, description]) => ({ name, description })),
         path_rules: s.path_rules.map(([glob, team]) => [glob, team]),
+        sheet_url: s.sheet_url ?? "",
     };
 }
 
@@ -158,6 +162,18 @@ function RepoCard({ initial }: { initial: RepoSettings }) {
                 {draft.dry_run && <span className={`${CHIP} bg-okre-beige text-on-okre-beige`}>dry run</span>}
             </div>
 
+            <label className="flex flex-col gap-gutter-xs text-label-lg">
+                Google Sheet link
+                <input
+                    value={draft.sheet_url}
+                    onChange={(e) => set({ sheet_url: e.target.value })}
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className={INPUT}
+                />
+                <span className="text-body-sm text-muted">Share the sheet with the service account as Editor. A sheet problem does not undo labels or comments.</span>
+                {saved.sheet_error && <span className="text-body-sm text-alert-ink">{saved.sheet_error}</span>}
+            </label>
+
             <div className="flex flex-col gap-gutter-lg">
                 <Switch label="Enabled" help="Triage new issues in this repository." checked={draft.enabled} onChange={(v) => set({ enabled: v })} />
                 <Switch label="Dry run" help="Log what lazybot would do without touching GitHub." checked={draft.dry_run} onChange={(v) => set({ dry_run: v })} />
@@ -261,10 +277,12 @@ function RepoCard({ initial }: { initial: RepoSettings }) {
 
 export default function ReposPage() {
     const [repos, setRepos] = useState<RepoSettings[] | null>(null);
+    const [account, setAccount] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         api<RepoSettings[]>("/api/repos").then(setRepos).catch((err: Error) => setError(err.message));
+        api<{ email: string | null }>("/api/sheet-account").then((body) => setAccount(body.email)).catch(() => setAccount(null));
     }, []);
 
     return (
@@ -272,9 +290,10 @@ export default function ReposPage() {
             <PageTitle>Repositories</PageTitle>
             {error && <Alert>{error}</Alert>}
             {!repos && !error && <Loading label="Loading repositories" />}
+            {account && <p className="text-body-sm text-muted">Share each sheet with {account} as Editor.</p>}
             {repos && repos.length === 0 && (
                 <section className={CARD}>
-                    <p className="text-body-md">No repositories allowed yet. Add owner/name to ALLOWED_REPOS in backend/.env and restart the backend.</p>
+                    <p className="text-body-md">No repositories yet. <Link href="/install" className="text-accent underline-offset-2 hover:underline">Install lazybot on one you admin.</Link></p>
                 </section>
             )}
             <div className="grid items-start gap-section-gap lg:grid-cols-2">

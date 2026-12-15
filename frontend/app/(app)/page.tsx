@@ -16,6 +16,7 @@ type Overview = {
     by_type: Record<string, number>;
     corrections: number;
     github_errors: number;
+    installed: number;
 };
 
 type SheetSyncResult = {
@@ -132,6 +133,12 @@ export default function OverviewPage() {
             )}
 
             {!data && !error && <Loading label="Loading overview" />}
+
+            {data && data.installed === 0 && (
+                <section className={CARD}>
+                    <p className="text-body-md">No repositories installed for this account. <Link href="/install" className="text-accent underline-offset-2 hover:underline">Pick one to install.</Link></p>
+                </section>
+            )}
 
             {data && (
                 <>
