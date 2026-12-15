@@ -8,7 +8,6 @@ DB = "postgresql+psycopg://lazytriage:lazytriage@127.0.0.1:5432/lazytriage"
 @pytest.fixture(autouse=True)
 def fresh_settings(monkeypatch):
     monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", "test-secret")
-    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -18,6 +17,7 @@ def test_reads_env(monkeypatch):
     settings = get_settings()
     assert settings.database_url == DB
     assert settings.models_dir.name == "models"
+    assert "github_app_slug" not in settings.__dataclass_fields__
 
 def test_missing_database_url_fails(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)

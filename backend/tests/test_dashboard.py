@@ -9,7 +9,7 @@ from app import dashboard, main
 from app.auth import require_user
 from app.config import get_settings
 from app.db import get_session
-from app.models import Feedback, Issue
+from app.models import Feedback, Install, Issue
 from app.pipeline import log_event
 from app.sheet import SheetError
 from io import BytesIO
@@ -33,20 +33,23 @@ def models(monkeypatch):
     )
     monkeypatch.setattr(main.app.state, "models", fake, raising=False)
 
+@pytest.fixture(autouse=True)
+def owned(session):
+    session.add(Install(installation_id=1, account_login="octo", repo=REPO, email="admin"))
+    session.flush()
+
 @pytest.fixture
-def allowed(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
-    monkeypatch.setenv("ALLOWED_REPOS", REPO)
-    get_settings.cache_clear()
+def allowed(owned):
+    return owned
 
 
 def login():
     main.app.dependency_overrides[require_user] = lambda: "admin"
 
 
-def make_issue(session, number, conf, needs_review, state="open", type_="bug"):
+def make_issue(session, number, conf, needs_review, state="open", type_="bug", repo=REPO):
     session.add(Issue(
-        repo=REPO, number=number, title=f"issue {number}", text="",
+        repo=repo, number=number, title=f"issue {number}", text="",
         state=state, created_at=datetime.now(timezone.utc),
         embedding=[0.0] * 384,
         pred_type=type_, type_conf=conf,
@@ -265,15 +268,19 @@ def test_report_download(client, session, models):
 def sheet_env(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
     monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", str(tmp_path / "key.json"))
-    monkeypatch.setenv("GOOGLE_SHEET_ID", "a" * 44)
     get_settings.cache_clear()
+
+def link_sheet(session):
+    from app.pipeline import get_repo_settings
+    row = get_repo_settings(session, REPO)
+    row.sheet_url = "https://docs.google.com/spreadsheets/d/" + "a" * 44
+    session.flush()
 
 
 def test_sheet_sync_not_configured(client, monkeypatch):
     login()
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@localhost/unused")
     monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_FILE", raising=False)
-    monkeypatch.delenv("GOOGLE_SHEET_ID", raising=False)
     get_settings.cache_clear()
 
     r = client.post("/api/sheet-sync")
@@ -282,9 +289,34 @@ def test_sheet_sync_not_configured(client, monkeypatch):
     assert client.get("/api/sheet-sync").status_code == 405
 
 
+def test_sheet_sync_keeps_repos_apart(client, session, models, sheet_env, monkeypatch):
+    from app.pipeline import get_repo_settings
+
+    login()
+    make_issue(session, 1, 0.3, True)
+    link_sheet(session)
+    session.add(Install(installation_id=2, account_login="octo", repo="other/repo", email="admin"))
+    make_issue(session, 1, 0.3, True, repo="other/repo")
+    other = get_repo_settings(session, "other/repo")
+    other.sheet_url = "https://docs.google.com/spreadsheets/d/" + "b" * 44
+    session.flush()
+    seen = []
+
+    def fake_sync(key_file, sheet_id, tables):
+        seen.append((sheet_id, [row[0] for row in tables["Issues"][1]]))
+        return {"Issues": 1}
+
+    monkeypatch.setattr(dashboard.sheet, "sync", fake_sync)
+    response = client.post("/api/sheet-sync")
+    assert response.status_code == 200
+    assert ("a" * 44, ["test/dashboard"]) in seen
+    assert ("b" * 44, ["other/repo"]) in seen
+
+
 def test_sheet_sync_pushes_report(client, session, models, sheet_env, monkeypatch):
     login()
     make_issue(session, 1, 0.30, True)
+    link_sheet(session)
     sent = {}
 
     def fake_sync(key_file, sheet_id, tables):
@@ -300,8 +332,34 @@ def test_sheet_sync_pushes_report(client, session, models, sheet_env, monkeypatc
     assert r.json()["sheet_url"].endswith("a" * 44)
 
 
+def test_other_account_sees_nothing(client, session):
+    login()
+    make_issue(session, 1, 0.5, True)
+    main.app.dependency_overrides[require_user] = lambda: "other@example.com"
+    assert client.get("/api/overview").json()["issues"] == 0
+    assert client.get("/api/repos").json() == []
+    assert client.patch(f"/api/repos/{REPO}", json={"dry_run": False}).status_code == 404
+
+
+def test_claim_starts_backfill(client, session, models, monkeypatch):
+    login()
+    seen = {}
+    monkeypatch.setattr(
+        dashboard, "backfill_existing",
+        lambda models, installation_id, repo: seen.update(installation_id=installation_id, repo=repo),
+    )
+    response = client.post("/api/installs/claim", json={"installation_id": 9, "repo": "Octo/App"})
+    assert response.status_code == 200
+    assert seen == {"installation_id": 9, "repo": "octo/app"}
+    row = session.scalar(select(Install).where(Install.installation_id == 9))
+    assert row is not None
+    assert row.email == "admin"
+    assert row.repo == "octo/app"
+
+
 def test_sheet_sync_error_is_passed_on(client, session, models, sheet_env, monkeypatch):
     login()
+    link_sheet(session)
 
     def failing_sync(key_file, sheet_id, tables):
         raise SheetError(502, "Google Sheet sync failed (APIError 403)")
