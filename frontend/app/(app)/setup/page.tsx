@@ -1,10 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Alert, Loading } from "@/components/ui";
+import { Suspense, useEffect, useState } from "react";
+import { Alert, CARD, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 
+const WORKING = "Saving the installation and reading existing issues";
+
+// GitHub sends people back here after they install the app. The logic is unchanged
+// except that the finished install now lands on the dashboard at /overview.
 function ClaimInstall() {
     const params = useSearchParams();
     const router = useRouter();
@@ -21,17 +25,22 @@ function ClaimInstall() {
             method: "POST",
             body: JSON.stringify({ installation_id: installationId, repo }),
         })
-            .then(() => router.replace("/"))
+            .then(() => router.replace("/overview"))
             .catch((err: Error) => setError(err.message));
     }, [params, router]);
 
-    return error ? <Alert>{error}</Alert> : <Loading label="Saving the installation and reading existing issues" />;
+    return error ? <Alert>{error}</Alert> : <Loading label={WORKING} />;
 }
 
 export default function SetupPage() {
     return (
-        <Suspense fallback={<Loading label="Saving the installation and reading existing issues" />}>
-            <ClaimInstall />
-        </Suspense>
+        <>
+            <PageTitle>Setting up</PageTitle>
+            <section className={`${CARD} flex max-w-xl flex-col gap-gutter-lg`}>
+                <Suspense fallback={<Loading label={WORKING} />}>
+                    <ClaimInstall />
+                </Suspense>
+            </section>
+        </>
     );
 }

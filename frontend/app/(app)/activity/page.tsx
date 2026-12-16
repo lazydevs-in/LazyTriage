@@ -2,17 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { ActivityRow, type ActivityEvent, type ActivityPage } from "@/components/activity";
-import { CHIP } from "@/components/issue-type";
-import { Alert, Button, CARD, Loading, PageTitle } from "@/components/ui";
+import { Alert, Button, Loading, PageTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 
 const KINDS = [
     "triaged",
     "dry_run",
     "applied",
-    "github_error",
     "reviewed",
     "settings_changed",
+    "github_error",
     "labeled",
     "closed",
     "reopened",
@@ -35,6 +34,7 @@ export default function ActivityPageView() {
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    // Reload the first page whenever the filter changes
     useEffect(() => {
         let current = true;
         setEvents(null);
@@ -68,7 +68,7 @@ export default function ActivityPageView() {
         <>
             <PageTitle>Activity</PageTitle>
 
-            <div role="group" aria-label="Filter by kind" className="flex flex-wrap gap-gutter-sm">
+            <div role="group" aria-label="Filter by event kind" className="flex flex-wrap items-center gap-gutter-sm">
                 {[null, ...KINDS].map((k) => {
                     const pressed = kind === k;
                     return (
@@ -77,10 +77,13 @@ export default function ActivityPageView() {
                             type="button"
                             aria-pressed={pressed}
                             onClick={() => setKind(k)}
-                            className={`${CHIP} transition-colors duration-150 ease-out ${pressed ? "bg-okre-refurbished text-on-okre-refurbished" : "bg-subtle text-ink hover:bg-hairline"
-                                }`}
+                            className={`inline-flex items-center rounded-full px-gutter-md py-gutter-xs font-label text-label-sm transition-colors duration-150 ease-out ${
+                                pressed
+                                    ? "bg-okre-refurbished text-on-okre-refurbished"
+                                    : "border border-border-hairline bg-surface-lowest text-okre-dark-brown hover:bg-surface-subtle"
+                            }`}
                         >
-                            {k ? k.replaceAll("_", " ") : "all"}
+                            {k ?? "All"}
                         </button>
                     );
                 })}
@@ -90,11 +93,16 @@ export default function ActivityPageView() {
             {!events && !error && <Loading label="Loading activity" />}
 
             {events && (
-                <section className={CARD} aria-label="Events">
+                <section
+                    aria-label="Activity feed"
+                    className="rounded-surface border border-border-hairline bg-surface-lowest shadow-card"
+                >
                     {events.length === 0 ? (
-                        <p className="text-body-sm text-muted">No events{kind ? ` of kind ${kind.replaceAll("_", " ")}` : ""} yet.</p>
+                        <p className="px-card-pad py-gutter-lg font-body text-body-sm text-text-muted">
+                            No events{kind ? ` of kind ${kind}` : ""} yet.
+                        </p>
                     ) : (
-                        <ul>
+                        <ul className="divide-y divide-border-hairline">
                             {events.map((e) => (
                                 <ActivityRow key={e.id} event={e} />
                             ))}
@@ -104,9 +112,11 @@ export default function ActivityPageView() {
             )}
 
             {events && next !== null && (
-                <Button kind="secondary" className="self-center" busy={loadingMore} onClick={loadOlder}>
-                    Load older
-                </Button>
+                <div className="flex justify-center">
+                    <Button kind="secondary" busy={loadingMore} onClick={loadOlder}>
+                        Load older
+                    </Button>
+                </div>
             )}
         </>
     );
