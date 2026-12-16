@@ -341,6 +341,17 @@ def test_other_account_sees_nothing(client, session):
     assert client.patch(f"/api/repos/{REPO}", json={"dry_run": False}).status_code == 404
 
 
+def test_installed_repo_is_ready_to_claim(client):
+    login()
+    found = client.get("/api/github/installation", params={"repo": "Test/Dashboard"})
+    assert found.status_code == 200
+    assert found.json() == {"installation_id": 1}
+    missing = client.get("/api/github/installation", params={"repo": "no/such"})
+    assert missing.status_code == 200
+    assert missing.json() == {"installation_id": None}
+    assert client.get("/api/github/installation", params={"repo": "not-a-repo"}).status_code == 422
+
+
 def test_claim_starts_backfill(client, session, models, monkeypatch):
     login()
     seen = {}

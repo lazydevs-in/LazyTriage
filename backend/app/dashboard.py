@@ -12,7 +12,7 @@ from app import github, sheet
 from app.auth import github_user_token, request_origin, require_user
 from app.config import get_settings
 from app.db import get_session
-from app.installs import claim, user_repos
+from app.installs import claim, installation_id_in, user_repos
 from app.webhook import backfill_existing
 from app.models import Event, Feedback, Install, Issue, ModelVersion, RepoSettings
 from app.pipeline import get_repo_settings, log_event
@@ -380,6 +380,14 @@ def github_repos(request: Request):
         {"full_name": repo["full_name"], "install_url": github.install_url(slug, repo["owner_id"], repo["id"], repo["full_name"])}
         for repo in repos
     ]
+
+
+@router.get("/github/installation")
+def github_installation(session: DB, repo: str = Query(min_length=1, max_length=200)):
+    name = repo.strip()
+    if name.count("/") != 1 or name.startswith("/") or name.endswith("/"):
+        raise HTTPException(status_code=422, detail="repo must be owner/name")
+    return {"installation_id": installation_id_in(session, name)}
 
 
 @router.post("/installs/claim")

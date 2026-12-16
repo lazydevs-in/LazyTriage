@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.models import Feedback, Issue
 from app.pipeline import log_event
@@ -16,7 +16,10 @@ def apply_lifecycle(session, repo, number, action, issue, label, type_classes):
     if row is None:
         return False
 
-    if action == "closed":
+    if action == "deleted":
+        session.execute(delete(Feedback).where(Feedback.issue_id == row.id))
+        session.delete(row)
+    elif action == "closed":
         row.state = "closed"
     elif action == "reopened":
         row.state = "open"

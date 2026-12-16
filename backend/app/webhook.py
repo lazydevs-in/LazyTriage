@@ -22,7 +22,7 @@ from app.pipeline import log_event, triage_issue
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-LIFECYCLE = {"closed", "reopened", "edited", "labeled"}
+LIFECYCLE = {"closed", "reopened", "edited", "labeled", "deleted"}
 BACKFILL_LIMIT = 30
 
 _LOCKS = [threading.Lock() for _ in range(64)]
@@ -114,7 +114,7 @@ def handle_issue_event(models, repo: str, action: str, issue: dict, label: str |
     if action != "opened" and action not in LIFECYCLE:
         return
     with _issue_lock(repo, issue["number"]):
-        if action == "opened" or not issue_saved(repo, issue["number"]):
+        if action != "deleted" and (action == "opened" or not issue_saved(repo, issue["number"])):
             triage_new_issue(models, repo, issue)
         if action in LIFECYCLE:
             update_issue(models, repo, action, issue, label)

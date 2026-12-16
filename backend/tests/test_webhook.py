@@ -77,6 +77,8 @@ def fake_steps(monkeypatch, saved):
     ("labeled", True, ["labeled"]),
     ("labeled", False, ["triage", "labeled"]),
     ("closed", False, ["triage", "closed"]),
+    ("deleted", True, ["deleted"]),
+    ("deleted", False, ["deleted"]),
     ("assigned", False, []),
 ])
 def test_event_routing(monkeypatch, action, saved, expected):

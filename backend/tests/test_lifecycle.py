@@ -48,3 +48,16 @@ def test_other_labels_are_ignored(session):
 
 def test_untriaged_issue_is_ignored(session):
     assert update(session, "closed", number=999) is False
+
+
+def test_delete_removes_the_issue(session):
+    row = add_issue(session)
+    session.add(Feedback(
+        issue_id=row.id, field="type", predicted="bug", corrected="question", source="dashboard",
+    ))
+    session.flush()
+    assert update(session, "deleted")
+    session.flush()
+    assert session.get(Issue, row.id) is None
+    assert session.scalar(select(Feedback.id).where(Feedback.issue_id == row.id)) is None
+    assert session.scalar(select(Event.kind).where(Event.repo == REPO, Event.kind == "deleted")) == "deleted"

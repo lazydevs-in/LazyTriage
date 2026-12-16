@@ -5,11 +5,18 @@ from app.db import get_engine
 from app.models import Install
 
 
+def installation_id_in(session: Session, repo: str) -> int | None:
+    name = (repo or "").strip().lower()
+    if "/" not in name:
+        return None
+    return session.scalar(
+        select(Install.installation_id).where(Install.repo == name).order_by(Install.id).limit(1)
+    )
+
+
 def installation_id_for(repo: str) -> int | None:
     with Session(get_engine()) as session:
-        return session.scalar(
-            select(Install.installation_id).where(Install.repo == repo.lower()).order_by(Install.id).limit(1)
-        )
+        return installation_id_in(session, repo)
 
 
 def user_repos(session: Session, email: str) -> list[str]:

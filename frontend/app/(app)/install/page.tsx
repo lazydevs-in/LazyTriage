@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Alert, Button, CARD, Loading, PageTitle, SELECT } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { beginGitHubSignIn, clearGitHubSwitch, githubSwitchPending } from "@/lib/github-sign-in";
@@ -12,13 +13,16 @@ async function continueWithGitHub(_prev: { error: string } | null, _formData: Fo
     return message ? { error: message } : null;
 }
 
-// The logic below is unchanged from the original page; only the markup and classes were restyled.
+// Confirm claims a repository the GitHub App is already installed on and stays in the app.
+// The install URL is only for a repository with no installation yet.
 export default function InstallPage() {
+    const router = useRouter();
     const [repos, setRepos] = useState<AdminRepo[] | null>(null);
     const [selected, setSelected] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [needGitHub, setNeedGitHub] = useState(false);
     const [leaving, setLeaving] = useState(false);
+    const [connecting, setConnecting] = useState(false);
     const [github, action, pending] = useActionState(continueWithGitHub, null);
     const formRef = useRef<HTMLFormElement>(null);
 
@@ -52,13 +56,36 @@ export default function InstallPage() {
     const chosen = repos?.find((repo) => repo.full_name === selected) ?? null;
     const showPicker = repos !== null && !needGitHub && !pending && !leaving;
 
+    async function confirmRepo() {
+        if (!chosen || connecting) return;
+        setConnecting(true);
+        setError(null);
+        try {
+            const found = await api<{ installation_id: number | null }>(
+                `/api/github/installation?repo=${encodeURIComponent(chosen.full_name)}`,
+            );
+            if (!found.installation_id) {
+                window.location.assign(chosen.install_url);
+                return;
+            }
+            await api("/api/installs/claim", {
+                method: "POST",
+                body: JSON.stringify({ installation_id: found.installation_id, repo: chosen.full_name }),
+            });
+            router.replace("/overview");
+        } catch (err: unknown) {
+            setConnecting(false);
+            setError(err instanceof Error ? err.message : "Could not connect the repository");
+        }
+    }
+
     return (
         <>
             <PageTitle>Connect a repository</PageTitle>
 
             <section className={`${CARD} flex max-w-xl flex-col gap-gutter-lg`}>
                 <p className="font-body text-body-md text-text-muted">
-                    Pick a repository you admin. Confirm opens GitHub so you can install lazybot on that repository.
+                    Pick a repository you admin. Confirm connects it in LazyTriage when lazybot is already installed. GitHub opens only if the app is not installed on that repository.
                 </p>
 
                 {(error || github?.error) && <Alert>{error || github?.error}</Alert>}
@@ -105,9 +132,10 @@ export default function InstallPage() {
                         <Button
                             type="button"
                             disabled={!chosen}
+                            busy={connecting}
                             className="self-start"
                             onClick={() => {
-                                if (chosen) window.location.assign(chosen.install_url);
+                                void confirmRepo();
                             }}
                         >
                             Confirm
