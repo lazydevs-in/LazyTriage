@@ -1,5 +1,8 @@
 import os
 
+os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "1")
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError

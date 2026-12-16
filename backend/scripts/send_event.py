@@ -11,9 +11,18 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 REPO = "lazydevs-in/LazyTriage"
-URL = "http://127.0.0.1:8000/webhook"
-
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def _api_port() -> str:
+    raw = (dotenv_values(ENV_FILE).get("API_PORT") or "8000").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= 65535:
+        sys.exit("API_PORT must be a port from 1 to 65535")
+    return raw
+
+
+URL = f"http://127.0.0.1:{_api_port()}/webhook"
+
 
 def read_secret():
     secret = dotenv_values(ENV_FILE).get("GITHUB_WEBHOOK_SECRET")

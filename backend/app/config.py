@@ -26,6 +26,13 @@ def _app_private_key():
     return path.read_text(encoding="utf-8")
 
 
+def _api_port() -> int:
+    raw = os.environ.get("API_PORT", "").strip() or "8000"
+    if not raw.isdigit() or not 1 <= int(raw) <= 65535:
+        raise RuntimeError("API_PORT must be a port from 1 to 65535")
+    return int(raw)
+
+
 def _sheet_key():
     key_file = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "").strip()
     if not key_file:
@@ -43,6 +50,7 @@ class Settings:
     github_app_private_key: str
     neon_auth_base_url: str
     sheet_key_file: Path | None
+    api_port: int
 
 
 @lru_cache
@@ -71,4 +79,5 @@ def get_settings():
         github_app_private_key=github_app_private_key,
         neon_auth_base_url=neon_auth_base_url,
         sheet_key_file=_sheet_key(),
+        api_port=_api_port(),
     )

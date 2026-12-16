@@ -1,11 +1,14 @@
 import os
 
+# Skip pydantic's entry-point scan, which hangs on torch in this venv. This app loads no pydantic plugin.
+# Torch's device-backend scan hangs on the same entry_points.txt reads. This app does not need torch's optional device backends at import.
 os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "1")
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -33,6 +36,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="LazyTriage", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:3000", "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 app.include_router(webhook_router)
 app.include_router(auth_router)
 app.include_router(dashboard_router)

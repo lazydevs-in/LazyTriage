@@ -58,7 +58,7 @@ flowchart LR
   session --> db[(Neon Postgres)]
 ```
 
-`/login` and `/signup` stay on Next.js and each show one Continue with GitHub button. `frontend/app/api/auth/[...path]` handles that traffic, including sign-out. Every other `/api/*` path falls through to `http://127.0.0.1:8000`. A Neon session is accepted only when it has a GitHub account. An email session is rejected, and the page signs that session out. Overview, review, activity, and settings then load repositories whose install row has that email.
+`/login` and `/signup` stay on Next.js and each show one Continue with GitHub button. `frontend/app/api/auth/[...path]` handles that traffic, including sign-out. Every other `/api/*` path falls through to the API base, `http://127.0.0.1:8000` unless `API_BASE_URL` is set. A Neon session is accepted only when it has a GitHub account. An email session is rejected, and the page signs that session out. Overview, review, activity, and settings then load repositories whose install row has that email.
 
 Pages behind the session check: `/` overview, `/review`, `/repos`, `/install`, `/setup`, `/models`, `/activity`.
 
@@ -115,7 +115,7 @@ erDiagram
 | Login | Neon Auth (`@neon/auth`) |
 | Database | Neon Postgres, SQLAlchemy, psycopg, pgvector |
 | Models | scikit-learn joblib pipelines, sentence-transformers `all-MiniLM-L6-v2`, CPU torch |
-| Webhook tunnel | smee.io client to `http://127.0.0.1:8000/webhook` |
+| Webhook tunnel | smee.io client to `http://127.0.0.1:<API_PORT>/webhook` (`API_PORT` defaults to 8000) |
 | Report | openpyxl download, optional Google Sheet via gspread |
 | Tests | pytest, local Postgres from `docker-compose.yml` on port 5434 |
 
@@ -142,8 +142,9 @@ Copy `backend/.env.example` to `backend/.env`. Put the values in that file yours
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | Optional. One service account. Each repo stores its own sheet link. |
 | `HF_HUB_OFFLINE` | `1` after the MiniLM model is already cached. |
 | `MODELS_DIR` | Optional. Defaults to `models/` at the repo root. |
+| `API_PORT` | Optional. Defaults to `8000`. Clients use this port. `uvicorn --port` still chooses the socket, and that flag wins when you pass it. |
 
-`frontend/.env.local` needs two names, and nothing else: `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`.
+`frontend/.env.local` needs `NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`. Optional `API_BASE_URL` is the proxy target for `/api`, default `http://127.0.0.1:8000`.
 
 `/ready` also expects these files under `models/`: `type_v1.joblib`, `severity_v1.joblib`, `duplicates_v1.json`, `teams_v1.json`. The json sidecars for the classifiers (`type_v1.json`, `severity_v1.json`) are loaded with the joblib files. `*.joblib` is gitignored, so a fresh clone still needs those two files on disk. Type classes are `bug`, `docs`, `feature_request`, `question`. Severity classes are `high`, `medium`, `low`.
 
@@ -154,7 +155,7 @@ cd backend
 PYTHONPATH=.. uvicorn app.main:app --reload --env-file .env --host 127.0.0.1 --port 8000
 ```
 
-`GET http://127.0.0.1:8000/ready` returns 200 when Neon answers and the model files are present.
+`GET http://127.0.0.1:8000/ready` returns 200 when Neon answers and the model files are present. If `API_PORT` is not 8000, use that port in the URL and pass the same number as `uvicorn --port`.
 
 Start the app:
 
@@ -172,7 +173,7 @@ Point the GitHub webhook at a smee.io channel, content type JSON, issue events, 
 npx --yes smee-client --url https://smee.io/YOUR_CHANNEL --target http://127.0.0.1:8000/webhook
 ```
 
-Replace `YOUR_CHANNEL` with the path from the smee channel you created. `backend/scripts/send_event.py` can post one signed delivery at the same URL using the secret in `backend/.env`.
+Replace `YOUR_CHANNEL` with the path from the smee channel you created. The target port is `API_PORT`, which defaults to 8000. `backend/scripts/send_event.py` posts one signed delivery to that same URL using the secret in `backend/.env`.
 
 Tests use the compose database, not Neon. `TEST_DATABASE_URL` defaults to `postgresql+psycopg://lazytriage:lazytriage@localhost:5434/lazytriage`.
 

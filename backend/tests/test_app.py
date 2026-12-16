@@ -16,8 +16,15 @@ def test_reads_env(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", DB)
     settings = get_settings()
     assert settings.database_url == DB
+    assert settings.api_port == 8000
     assert settings.models_dir.name == "models"
     assert "github_app_slug" not in settings.__dataclass_fields__
+
+def test_api_port_override(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", DB)
+    monkeypatch.setenv("API_PORT", "8080")
+    assert get_settings().api_port == 8080
+
 
 def test_missing_database_url_fails(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
@@ -37,6 +44,10 @@ def test_health(monkeypatch):
     monkeypatch.setattr(main, "load_models", lambda models_dir: None)
     with TestClient(main.app) as client:
         assert client.get("/health").json() == {"status": "ok"}
+        allowed = client.get("/health", headers={"origin": "http://localhost:3000"})
+        assert allowed.headers["access-control-allow-origin"] == "http://localhost:3000"
+        other = client.get("/health", headers={"origin": "http://evil.example"})
+        assert other.headers.get("access-control-allow-origin") is None
         
 @pytest.fixture
 def ready_app(monkeypatch, tmp_path):
