@@ -5,6 +5,7 @@ const handle = auth.middleware({
     loginUrl: "/login",
     publicRoutes: [
         "/",
+        "/overview",
         "/login",
         "/signup",
         "/install",

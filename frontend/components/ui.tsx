@@ -1,27 +1,46 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { LogoIcon } from "@/components/icons";
+
+/* ---------- shared class strings (so every page looks the same) ---------- */
 
 export const BUTTON = {
-    primary:
-        "bg-okre-refurbished text-on-okre-refurbished hover:bg-primary-hover",
-    secondary: "border border-hairline bg-input text-ink hover:bg-subtle",
-    text: "text-muted hover:bg-subtle hover:text-ink",
+    primary: "bg-okre-refurbished text-on-okre-refurbished hover:bg-okre-dark-brown",
+    secondary:
+        "border border-border-hairline bg-surface-lowest text-okre-dark-brown hover:bg-surface-subtle",
+    text: "text-text-muted hover:bg-surface-subtle hover:text-okre-dark-brown",
 };
 
 export const BUTTON_BASE =
-    "inline-flex items-center justify-center gap-gutter-sm rounded-control px-gutter-lg py-gutter-sm text-label-lg transition-colors duration-150 ease-out";
+    "inline-flex items-center justify-center gap-gutter-sm rounded-control px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-150 ease-out";
 
-export const CARD = "rounded-surface border border-hairline bg-card p-card-pad shadow-card";
+// A smaller button for table rows and inline actions
+export const BUTTON_SMALL = "px-gutter-md py-gutter-xs text-label-sm";
+
+export const CARD =
+    "rounded-surface border border-border-hairline bg-surface-lowest p-card-pad shadow-card";
 
 export const INPUT =
-    "w-full rounded-control border border-hairline bg-input px-gutter-md py-gutter-sm text-body-md text-ink transition-colors duration-150 ease-out focus:border-ring aria-invalid:border-invalid";
+    "w-full rounded-control border border-border-hairline bg-surface-lowest px-gutter-md py-gutter-sm font-body text-body-md text-okre-dark-brown transition-colors duration-150 ease-out focus:border-okre-refurbished aria-invalid:border-error disabled:cursor-not-allowed disabled:opacity-60";
+
+export const SELECT =
+    "rounded-control border border-border-hairline bg-surface-lowest px-gutter-md py-gutter-xs font-body text-body-sm text-okre-dark-brown transition-colors duration-150 ease-out focus:border-okre-refurbished disabled:cursor-not-allowed disabled:opacity-60";
+
+/* ---------- components ---------- */
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
     kind?: keyof typeof BUTTON;
     busy?: boolean;
 };
 
-export function Button({ kind = "primary", busy = false, disabled, className = "", children, ...rest }: ButtonProps) {
-    const state = busy ? "opacity-75 cursor-wait" : "disabled:opacity-45 disabled:cursor-not-allowed";
+export function Button({
+    kind = "primary",
+    busy = false,
+    disabled,
+    className = "",
+    children,
+    ...rest
+}: ButtonProps) {
+    const state = busy ? "cursor-wait opacity-75" : "disabled:cursor-not-allowed disabled:opacity-45";
     return (
         <button
             type="button"
@@ -36,18 +55,28 @@ export function Button({ kind = "primary", busy = false, disabled, className = "
     );
 }
 
-export function Spinner() {
+export function Spinner({ className = "h-4 w-4" }: { className?: string }) {
     return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 animate-spin">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="3" />
-            <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className={`animate-spin ${className}`}
+        >
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
         </svg>
     );
 }
 
-export function Alert({ id, children }: { id?: string; children: React.ReactNode }) {
+export function Alert({ id, children }: { id?: string; children: ReactNode }) {
     return (
-        <p id={id} role="alert" className="rounded-control bg-coral-tint px-gutter-md py-gutter-sm text-body-sm text-alert-ink">
+        <p
+            id={id}
+            role="alert"
+            className="rounded-control bg-coral-tint px-gutter-md py-gutter-sm font-body text-body-sm text-error"
+        >
             {children}
         </p>
     );
@@ -55,25 +84,26 @@ export function Alert({ id, children }: { id?: string; children: React.ReactNode
 
 export function Loading({ label }: { label: string }) {
     return (
-        <p role="status" className="flex items-center gap-gutter-sm text-body-sm text-muted">
+        <p role="status" className="flex items-center gap-gutter-sm font-body text-body-sm text-text-muted">
             <Spinner />
             {label}
         </p>
     );
 }
 
-export function BrandMark() {
+export function BrandMark({ className = "text-okre-dark-brown" }: { className?: string }) {
     return (
-        <span className="inline-flex items-center gap-gutter-sm text-title-md">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 text-okre-coral">
-                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2.5" />
-                <circle cx="12" cy="12" r="4.5" fill="currentColor" />
-            </svg>
+        <span className={`inline-flex items-center gap-gutter-sm font-title text-title-md ${className}`}>
+            <LogoIcon className="h-5 w-5 text-okre-coral" />
             LazyTriage
         </span>
     );
 }
 
-export function PageTitle({ children }: { children: React.ReactNode }) {
-    return <h1 className="font-display text-display-lg-mobile md:text-headline-lg">{children}</h1>;
+export function PageTitle({ children }: { children: ReactNode }) {
+    return (
+        <h1 className="text-balance font-display text-display-lg-mobile text-okre-dark-brown md:font-headline md:text-headline-lg">
+            {children}
+        </h1>
+    );
 }

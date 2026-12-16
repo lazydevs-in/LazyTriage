@@ -5,6 +5,7 @@ import "./globals.css";
 const playfair = Playfair_Display({
   subsets: ["latin"],
   weight: ["600", "700"],
+  style: ["normal", "italic"],
   variable: "--font-playfair",
   fallback: ["serif"],
 });
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${playfair.variable} ${poppins.variable} ${splineMono.variable}`}>
+    <html lang="en" className={`${playfair.variable} ${poppins.variable} ${splineMono.variable} scroll-smooth`}>
       <body>{children}</body>
     </html>
   );
