@@ -1,7 +1,5 @@
 import os
 
-# Skip pydantic's entry-point scan, which hangs on torch in this venv. This app loads no pydantic plugin.
-# Torch's device-backend scan hangs on the same entry_points.txt reads. This app does not need torch's optional device backends at import.
 os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "1")
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
