@@ -16,7 +16,6 @@ node_modules/
 data/
 *.csv
 *.parquet
-*.joblib
 *.xlsx
 
 *.egg-info/

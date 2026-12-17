@@ -1,5 +1,5 @@
 import logging
-
+import os
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -7,7 +7,12 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 SESSION_COOKIE = "__Secure-neon-auth.session_token"
-APP_ORIGIN = "http://127.0.0.1:3000"
+
+
+APP_ORIGIN = os.getenv(
+    "APP_ORIGIN",
+    "http://127.0.0.1:3000"
+).rstrip("/")
 
 router = APIRouter(prefix="/api")
 
