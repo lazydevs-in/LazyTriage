@@ -233,7 +233,7 @@ export default function LandingPage() {
                             Your personal GitHub issue triage <span className="italic text-okre-refurbished">assistant.</span>
                         </h1>
                         <p className="max-w-prose text-pretty font-body text-body-md text-text-muted">
-                            Automatically classify, prioritize, and route GitHub issues using a machine learning model trained on 1.5 million records.
+                            Automatically classify, prioritize, and route GitHub issues using a machine learning model trained on ~1.3 million records.
                         </p>
                         <div className="flex flex-wrap items-center gap-gutter-md">
                             <Link href="/login" className={OLIVE_BUTTON}>
