@@ -36,6 +36,25 @@ def test_wrong_driver_fails(monkeypatch):
     with pytest.raises(RuntimeError, match=r"postgresql\+psycopg"):
         get_settings()
 
+def test_plain_text_check_does_not_scan_plugin_entry_points(monkeypatch):
+    import importlib.metadata
+
+    from app import main  # installs the narwhals scan skip
+
+    calls = []
+    real = importlib.metadata.entry_points
+
+    def wrapped(*args, **kwargs):
+        calls.append(kwargs or args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(importlib.metadata, "entry_points", wrapped)
+    from narwhals.dependencies import is_into_dataframe
+
+    assert is_into_dataframe(["dark mode for the dashboard"]) is False
+    assert calls == []
+
+
 def test_health(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
     from app import main

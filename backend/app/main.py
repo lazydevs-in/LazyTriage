@@ -5,6 +5,25 @@ import os
 os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "1")
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
+
+def skip_narwhals_plugin_scan():
+    # sklearn asks narwhals whether classifier input is a dataframe. Narwhals answers by
+    # reading every installed entry_points.txt. This app classifies plain strings, and that
+    # scan can stall the webhook background task for minutes after HTTP 200.
+    try:
+        import narwhals.plugins as plugins
+        from importlib.metadata import EntryPoints
+    except ImportError:
+        return
+
+    def _no_plugins():
+        return EntryPoints(())
+
+    plugins._discover_entrypoints = _no_plugins
+
+
+skip_narwhals_plugin_scan()
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response

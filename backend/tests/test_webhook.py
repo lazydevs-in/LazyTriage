@@ -80,11 +80,41 @@ def fake_steps(monkeypatch, saved):
     ("deleted", True, ["deleted"]),
     ("deleted", False, ["deleted"]),
     ("assigned", False, []),
+    ("status_changed", False, ["triage"]),
+    ("status_changed", True, []),
 ])
 def test_event_routing(monkeypatch, action, saved, expected):
     calls = fake_steps(monkeypatch, saved)
     webhook.handle_issue_event("M", "o/r", action, {"number": 7}, None)
     assert calls == expected
+
+def test_parallel_opens_run_one_at_a_time(monkeypatch):
+    current = 0
+    peak = 0
+    guard = threading.Lock()
+
+    def slow(models, repo, issue):
+        nonlocal current, peak
+        with guard:
+            current += 1
+            peak = max(peak, current)
+        time.sleep(0.15)
+        with guard:
+            current -= 1
+
+    monkeypatch.setattr(webhook, "issue_saved", lambda repo, number: False)
+    monkeypatch.setattr(webhook, "triage_new_issue", slow)
+    monkeypatch.setattr(webhook, "update_issue", lambda *args: None)
+    threads = [
+        threading.Thread(target=webhook.handle_issue_event, args=("M", "o/r", "opened", {"number": number}, None))
+        for number in (1, 2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=2)
+    assert peak == 1
+
 
 def test_lifecycle_waits_for_running_triage(monkeypatch):
     saved = threading.Event()
