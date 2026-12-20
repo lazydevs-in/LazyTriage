@@ -19,7 +19,7 @@
  
 Open-source maintainers spend a lot of time **triaging** issues: *What kind of issue is this? How serious? Who should look at it? Has someone already reported it?*
  
-**LazyTriage** (the bot is called **lazybot**) answers those four questions automatically, the moment an issue is opened. When the model is **not confident**, it doesn't guess. It puts the issue in a review queue for a person.
+**LazyTriage** (the bot is called [**lazybot**](https://github.com/settings/apps/lazytriage-bot)) answers those four questions automatically, the moment an issue is opened. When the model is **not confident**, it doesn't guess. It puts the issue in a review queue for a person.
  
 > **The one idea behind the project:** a good AI system knows when it does *not* know.
 > Every prediction carries a confidence score, and the cut-off is **tuned on data** to hit a target accuracy.
