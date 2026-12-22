@@ -44,11 +44,11 @@ Open-source maintainers spend a lot of time **triaging** issues: *What kind of i
  
 | | Output | How |
 |---|---|---|
-|  | **Issue type**: `bug` · `feature_request` · `question` · `docs` | TF-IDF + Logistic Regression |
-|  | **Severity**: `high` · `medium` · `low` (a suggestion) | TF-IDF + Logistic Regression |
-|  | **Possible duplicates** | MiniLM embeddings + TF-IDF, searched with pgvector |
-|  | **Suggested team** | Path rules first, then embedding match to team descriptions |
-|  | **Human review queue** for unsure predictions | Confidence below the model's threshold |
+| 1 | **Issue type**: `bug` · `feature_request` · `question` · `docs` | TF-IDF + Logistic Regression |
+| 2 | **Severity**: `high` · `medium` · `low` (a suggestion) | TF-IDF + Logistic Regression |
+| 3 | **Possible duplicates** | MiniLM embeddings + TF-IDF, searched with pgvector |
+| 4 | **Suggested team** | Path rules first, then embedding match to team descriptions |
+| 5 | **Human review queue** for unsure predictions | Confidence below the model's threshold |
  
 Around the models there is a full product:
  
